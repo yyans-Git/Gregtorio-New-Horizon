@@ -151,7 +151,7 @@
     return {ok:true,moved:plan.output.n,crafted:{key:plan.output.k,name:GD.items[plan.output.k],count:plan.output.n}};
   }
 
-  const definition = {key,cn:'合成站',cat:behavior,behavior,recipeMap:'none:crafting_station',tier:0,
+  const definition = {key,cn:'合成站',cat:behavior,behavior,recipeMap:'none:crafting_station',tier:0,uniqueGroup:'crafting_station',
     volt:0,energyCapacity:0,startEnergy:0,amperage:0,slots:{in:9,out:0,fluid:0},
     preserveItemSlots:true,manualLogistics:true,noFaceSettings:true,supportsCovers:false,
     runSwitch:false,controlCircuit:false,autoItems:false,autoFluids:false,resetOnDismantle:true,windowWidth:430};

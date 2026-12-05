@@ -1,0 +1,8 @@
+#detail .craft-counts{flex-basis:100%;font-size:var(--ui-font-support);line-height:1.5;color:var(--dim);font-variant-numeric:tabular-nums}
+#detail .mkbar .auto-craft{border-color:#7f6a3b;color:#e5d3a4}
+#detail .mkbar .auto-craft:not(:disabled):hover{border-color:var(--hi);color:var(--fg)}
+#detail .mkbar .auto-craft:disabled{opacity:.45}
+/* 右下角徽标：库存(auto)。数字长时让 (auto) 折到第二行，绝不溢出格子或裁切 */
+#detail .islot .n{display:flex;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 4px);line-height:1.15;overflow-wrap:anywhere}
+#detail .islot .n .q{font-weight:700}
+#detail .islot .n .a{font-size:.82em;font-weight:400;opacity:.78;margin-left:1px}

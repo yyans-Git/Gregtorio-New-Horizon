@@ -1,15 +1,19 @@
 .factory-crafting-station{display:grid;gap:8px}
-.station-work{display:grid;grid-template-columns:auto 24px 38px;align-items:center;justify-content:center;gap:8px;text-align:center}
-.factory-crafting-station [data-station-grid]{--storage-columns:3;width:116px;margin:0}
-.factory-crafting-station [data-station-result]:disabled{opacity:.55;cursor:default}
-.factory-crafting-station [data-station-tabs] .btn{display:flex;align-items:center;gap:4px;justify-content:center}
-.factory-crafting-station [hidden]{display:none!important}
-.factory-crafting-station input{box-sizing:border-box;width:100%;min-width:0}
-.factory-crafting-station [data-station-chest]{--storage-columns:9}
-.factory-crafting-station [data-station-chest],.factory-crafting-station [data-station-recipes]{max-height:min(240px,35dvh);overflow:auto}
-.factory-crafting-station article{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'name actions' 'ingredients actions';align-items:center;gap:3px 6px;padding:4px 0}
-.factory-crafting-station article>b{grid-area:name;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.factory-crafting-station article>b>span,.factory-crafting-station article>b>i{vertical-align:middle;margin-right:4px}
-.factory-crafting-station article>div{grid-area:actions;white-space:nowrap}
-.station-ingredients{grid-area:ingredients;display:flex;align-items:center;gap:2px;flex-wrap:wrap}
-.station-pagination{display:flex;gap:4px;justify-content:flex-end}
+.station-links-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:var(--ui-font-body)}
+.station-links-heading .btn{font-size:var(--ui-font-support);padding:5px 9px}
+.station-grid{--storage-columns:3;width:116px;margin:0}
+.station-links{display:flex;flex-direction:column;gap:6px;max-height:min(360px,50dvh);overflow:auto}
+.station-link-row{border:1px solid var(--ui-edge);border-radius:5px;background:var(--panel2);padding:6px 8px}
+.station-link-row header{display:flex;align-items:center;gap:6px;font-size:var(--ui-font-support);min-width:0}
+.station-link-row header strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg)}
+.station-link-row header b{flex:none;color:var(--dim);font-weight:400}
+.station-link-items{display:flex;flex-wrap:wrap;gap:3px;margin-top:5px}
+.station-link-item{position:relative;display:flex;align-items:center;justify-content:center;width:28px;height:28px;border:1px solid var(--line);border-radius:4px;background:var(--panel)}
+.station-link-item i{position:absolute;right:1px;bottom:-1px;color:#fff;font-size:var(--ui-font-overlay);font-style:normal;text-shadow:0 1px 2px #000}
+.station-empty{margin:0;color:var(--dim);font-size:var(--ui-font-support)}
+.craft-station-panel{display:flex;flex-direction:column;gap:6px}
+.craft-station-links{display:flex;flex-direction:column;gap:5px}
+.craft-station-link{display:flex;align-items:center;gap:6px;min-width:0;padding:4px 6px;border:1px solid var(--line);border-radius:4px;background:var(--panel2);font-size:var(--ui-font-support)}
+.craft-station-link>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.craft-station-link>b{flex:none;color:var(--dim);font-weight:400}
+.craft-station-empty{margin:0;color:var(--dim);font-size:var(--ui-font-support)}

@@ -1,88 +1,37 @@
-(function () {
-  'use strict';
-  const Station = CRAFTING_STATION;
-  const sideNames = ['上','右','下','左'];
-  const panels = new WeakMap();
-  const empty = '<span class="station-empty">空</span>';
-  function slot(stack, label, ref) {
-    return '<button class="line-storage-slot" aria-label="'+esc(label)+'" data-tip="'+esc(label)+'"'+
-      (ref?' data-transfer-ref="'+esc(JSON.stringify(ref))+'"':'')+'>'+
-      (stack?iconHtml(stack.k,27)+(stack.n>1?'<b>'+stack.n+'</b>':''):'')+'</button>';
+(function(root){
+ 'use strict';
+ const Station=CRAFTING_STATION, Links=root.CRAFTING_STATION_LINKS;
+ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+ function icon(k,size){return typeof iconHtml==='function'?iconHtml(k,size):'';}
+ function count(arr){return (arr||[]).reduce((n,s)=>n+(s&&s.n!=null?s.n:1),0);}
+ function row(entry){
+  const stacks=(entry.arr||[]).filter(Boolean).slice(0,18);
+  return '<div class="station-link-row"><header>'+icon(entry.machine?entry.machine.k:'minecraft:chest@0',22)+'<strong>'+esc(entry.label||'存储')+'</strong><b>'+count(entry.arr)+'</b></header>'+
+   '<div class="station-link-items">'+(stacks.length?stacks.map(s=>'<span class="station-link-item" title="'+esc(typeof nameOf==='function'?nameOf(s.k):s.k)+'">'+icon(s.k,22)+(s.n>1?'<i>'+s.n+'</i>':'')+'</span>').join(''):'<span class="station-empty">空</span>')+'</div></div>';
+ }
+ function refresh(host,m){
+  const S=root.ENGINE&&ENGINE.state;
+  const entries=Links?Links.links(S,m):[];
+  const sig=JSON.stringify(entries.map(entry=>[entry.label,entry.arr.filter(Boolean)]));
+  const box=host.querySelector('.station-links');
+  if(box&&box._sig!==sig){UI_KIT.patch(box,entries.length?entries.map(row).join(''):'<p class="station-empty">把箱子、抽屉或抽屉管理器放在合成站四个方向。</p>');box._sig=sig;}
+  const grid=host.querySelector('[data-station-grid]'),ins=m.ins||[],insSig=JSON.stringify(ins);
+  if(grid&&grid._sig!==insSig){
+   UI_KIT.patch(grid,ins.map((stack,index)=>'<button class="line-storage-slot" aria-label="合成格 '+(index+1)+'" data-tip="'+esc(stack?(typeof nameOf==='function'?nameOf(stack.k):stack.k):'合成格 '+(index+1))+'" data-transfer-ref="'+esc(JSON.stringify({type:'machine',uid:m.uid,kind:'in',index}))+'">'+(stack?icon(stack.k,27)+(stack.n>1?'<b>'+stack.n+'</b>':''):'')+'</button>').join(''));
+   grid._sig=insSig;
   }
-
-  function refresh(host, machine) {
-    const panel = panels.get(host);
-    if (!panel) return;
-    const sig = JSON.stringify(machine.ins);
-    if (panel.gridStamp !== sig) {
-      panel.gridStamp = sig;
-      UI_KIT.patch(host.querySelector('[data-station-grid]'),machine.ins.map((stack,index) =>
-        slot(stack,stack?nameOf(stack.k):'合成格 '+(index+1),{type:'machine',uid:machine.uid,kind:'in',index})).join(''));
-      const result = Station.result(machine), target = host.querySelector('[data-station-result]');
-      target.disabled = !result;
-      target.dataset.id = result?.id || '';
-      target.dataset.tip = result?nameOf(result.key):'产物';
-      UI_KIT.patch(target,result?iconHtml(result.key,27)+(result.count>1?'<b>'+result.count+'</b>':''):'');
-    }
-    const m = panel.chests[panel.tab];
-    const chest = host.querySelector('[data-station-chest]');
-    if (!m || chest.hidden) return;
-    const same = m.location?.kind === 'grid' && m.location.blueprintId === machine.location.blueprintId &&
-      Math.abs(m.x-machine.x)+Math.abs(m.y-machine.y)===1;
-    const chestSig = same ? JSON.stringify(m.ins) : '';
-    if (chest._chest !== m || chest._stamp !== chestSig) {
-      UI_KIT.patch(chest,same?m.ins.map((stack,index) => slot(stack,stack?nameOf(stack.k):'储物槽',
-        {type:'craftStationChest',uid:machine.uid,chest:m.uid,side:panel.tab,index})).join(''):empty);
-      chest._chest=m;chest._stamp=chestSig;
-    }
-  }
-
-  function bind(host, m, S, save) {
-    const panel = {tab:-1,page:0,chests:[],gridStamp:null};
-    panels.set(host,panel);
-    const query = host.querySelector('input'), recipes = host.querySelector('[data-station-recipes]');
-    const chest = host.querySelector('[data-station-chest]');
-    const tabs = host.querySelector('[data-station-tabs]');
-    function drawRecipes() {
-      const {recipes: rows,more} = Station.search(S,m,query.value,panel.page);
-      UI_KIT.patch(recipes,rows.map(row=>'<article><b title="'+esc(row.name)+'">'+iconHtml(row.key,24)+esc(row.name)+'</b><span class="station-ingredients">'+
-        row.ingredients.map(k=>'<span title="'+esc(nameOf(k))+'">'+iconHtml(k,17)+'</span>').join('')+'</span><div>'+
-        '<button class="btn" data-station-action="fill" data-id="'+esc(row.id)+'">摆放</button> <button class="btn" data-station-action="make" data-id="'+esc(row.id)+'"'+(row.canMake?'':' disabled')+'>合成</button></div></article>').join('')+
-        (query.value.trim()&&!rows.length?'<p>没有匹配的配方</p>':'')+
-        (panel.page||more?'<div class="station-pagination"><button class="btn" data-station-page="-1"'+(panel.page?'':' disabled')+'>上一页</button><button class="btn" data-station-page="1"'+(more?'':' disabled')+'>下一页</button></div>':''));
-    }
-    function select(side) {
-      panel.chests = Station.scope(S,m) || [];
-      panel.tab = panel.chests[side] ? side : -1;
-      const showingRecipes = panel.tab < 0;
-      UI_KIT.patch(tabs,'<button class="btn" data-station-side="-1" aria-pressed="'+showingRecipes+'">配方</button>'+
-        panel.chests.map((chest,i)=>chest?'<button class="btn" data-station-side="'+i+'" aria-pressed="'+(panel.tab===i)+'" data-tip="'+esc(sideNames[i]+'侧 '+nameOf(chest.k))+'" aria-label="'+esc(sideNames[i]+'侧 '+nameOf(chest.k))+'">'+iconHtml(chest.k,20)+sideNames[i]+'</button>':'').join(''));
-      query.hidden = recipes.hidden = !showingRecipes;chest.hidden=showingRecipes;
-      if (showingRecipes) drawRecipes();
-      refresh(host,m);
-    }
-    query.addEventListener('input',()=>{panel.page=0;drawRecipes();});
-    host.addEventListener('click',e=>{
-      const tab = e.target.closest('[data-station-side]');
-      if (tab) return select(+tab.dataset.stationSide);
-      const pager = e.target.closest('[data-station-page]');
-      if (pager) {panel.page += +pager.dataset.stationPage;return drawRecipes();}
-      const action = e.target.closest('[data-station-action]');
-      if (!action || action.disabled) return;
-      QUESTS.observe(S);
-      const result = Station.command(S,m,{operation:action.dataset.stationAction,id:action.dataset.id});
-      if (result.ok) {
-        markInv();markDynamic();QUESTS.observe(S);if(save)save();
-        if (result.crafted) toastAt(null,'+'+result.crafted.count+' '+nameOf(result.crafted.key));
-      } else toastAt(null,result.code==='OUTPUT'?'物品栏空间不足':result.code==='INPUT'?'材料不足':'合成格或箱子已变化');
-      if (panel.tab < 0) drawRecipes();
-      refresh(host,m);
-    });
-    select(-1);
-  }
-
-  LINE_STORAGE_UI.register(Station.behavior,{
-    layout:'<section class="factory-crafting-station" data-uses-inventory><div class="station-work"><div class="line-storage-grid" data-station-grid></div><span aria-hidden="true">→</span><button class="line-storage-slot" data-station-result data-station-action="take" aria-label="取出产物"></button></div><nav class="drawer-capacity" data-station-tabs></nav><input type="search" placeholder="搜索配方" aria-label="搜索配方"><div data-station-recipes></div><div class="line-storage-grid" data-station-chest hidden></div></section>',
-    bind,refresh,
-  });
-})();
+ }
+ function bind(host,m,S,save){
+  const button=host.querySelector('[data-open-craft-page]');
+  if(button)button.onclick=()=>{
+   if(root.openCraftTab)return root.openCraftTab();
+   const nav=document.querySelector('[data-nav="craft"]');
+   if(nav&&!nav.disabled)nav.click();
+  };
+  refresh(host,m);
+ }
+ root.LINE_STORAGE_UI.register(Station.behavior,{
+  layout:'<section class="factory-crafting-station" data-uses-inventory><div class="station-links-heading"><span>合成站暂存</span><button type="button" class="btn" data-open-craft-page>前往合成页签</button></div><div class="line-storage-grid station-grid" data-station-grid></div><div class="station-links-heading"><span>已链接存储</span></div><div class="station-links"></div></section>',
+  bind,refresh,
+ });
+})(typeof window!=='undefined'?window:globalThis);

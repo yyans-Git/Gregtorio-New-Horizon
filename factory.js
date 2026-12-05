@@ -2336,7 +2336,7 @@ var ITEM_PER_SEC = 8;            // 每秒最多挪这么多个
     function commitPlacement(c,k,source){
       source=Object.assign({},source,{structureSize:placementCandidate(k,c.x,c.y).structureSize});
       var p=GRID_TRANSPORTS.definition(k),room=k==='gregtech:gt.blockreinforced@2'&&window.MULTIBLOCKS&&MULTIBLOCKS.roomHole(S,c.x,c.y),r=window.MULTIBLOCKS&&MULTIBLOCKS.casingItem(S,k)?MULTIBLOCKS.placeCasing(S,c.x,c.y,k,source):window.MULTIBLOCKS&&MULTIBLOCKS.feedKey(k)?MULTIBLOCKS.placeFeed(S,c.x,c.y,k,source):room?MULTIBLOCKS.repairWall(S,room,c.x,c.y,source):p?GRID_TRANSPORTS.place(S,p.kind,key(c.x,c.y),k,source):ENTITIES.deploy(S,k,{kind:'grid',x:c.x,y:c.y},true,source);
-      if(!r.ok){toast(({INPUT:'物品栏里没有所选管道',NO_MACHINE:'物品栏里没有所选机器',CONTENTS:'新管道容量不足',FLUID_COMPATIBILITY:'新管道无法输送当前流体',EIO_GT_CONFLICT:'EIO管道不可以与GT管道放在一起',OCCUPIED:'这个格子已被占用'})[r.code]||'无法放置');return;}
+      if(!r.ok){toast(({INPUT:'物品栏里没有所选管道',NO_MACHINE:'物品栏里没有所选机器',CONTENTS:'新管道容量不足',FLUID_COMPATIBILITY:'新管道无法输送当前流体',EIO_GT_CONFLICT:'EIO管道不可以与GT管道放在一起',OCCUPIED:'这个格子已被占用',LIMIT:'已达到放置上限'})[r.code]||'无法放置');return;}
       st.selectedPipe=null;heldItem(S);
       camera.x=viewport.scrollLeft/camera.zoom;camera.y=viewport.scrollTop/camera.zoom;if(save)save();if(typeof markInv==='function')markInv();if(typeof renderInv==='function')renderInv();render(S,save);return true;
     }

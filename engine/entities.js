@@ -29,6 +29,7 @@
   if(!location)return{ok:false,code:'LOCATION'};
   var definition=root.DEFS&&DEFS.of(key);if(definition&&definition.unplaceable)return{ok:false,code:'NOT_PLACEABLE'};if(definition&&definition.placementRepairOnly)return{ok:false,code:'WALL'};if(definition&&definition.attachmentOnly)return{ok:false,code:'INSTALL_IN_SMELTERY'};
   if(root.TINKER_WORKSTATIONS&&TINKER_WORKSTATIONS.family(key)&&TINKER_WORKSTATIONS.deployed(S,key))return{ok:false,code:'LIMIT'};
+  if(definition&&definition.uniqueGroup&&repo(S).machines.some(function(m){var d=DEFS.of(m.k);return d&&d.uniqueGroup===definition.uniqueGroup&&active(m);}))return{ok:false,code:'LIMIT'};
   if(definition&&definition.worldOnly&&location.kind!=='world')return{ok:false,code:'WORLD_FACILITY'};
   var chosenSize=root.MULTIBLOCKS?MULTIBLOCKS.placementSize({k:key},source&&source.structureSize):{},candidate={k:key,x:location.x,y:location.y,rotation:source&&source.rotation||0,structureSize:chosenSize};
   if(!chosenSize)return{ok:false,code:'SIZE'};

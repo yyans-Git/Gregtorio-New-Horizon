@@ -543,7 +543,7 @@ function needBench(r) {
   }
   return r.slots.length > 4;
 }
-function benchLocked(r) { if(r.station)return !MECHANISMS.stationFor(S,r.station);return r.width>3||r.height>3||r.slots.length>9||(needBench(r) && S.bench < 1); }
+function benchLocked(r) { if(r.station)return !MECHANISMS.stationFor(S,r.station);return r.width>3||r.height>3||r.slots.length>9||(needBench(r) && !hasBench()); }
 
 /** 一条配方每种料各要几个。同一种料可能在好几个格子里出现（镐子要 3 块木板），
  *  所以要按总量算，不能一格格看。料不齐返回 null。 */
@@ -560,11 +560,12 @@ function recipeNeed(r) {
 
 function craftedStack(k,n) { return {k,n}; }
 const CRAFTER=new CraftingProcessor(CONTENT,{isTool:isTool,toolType:toolType,createStack:craftedStack});
-function craftingStorages(){return [S.inv,MANUAL_WORKBENCH.ensure(S).slots];}
+function hasBench(){return S.bench>0||!!(window.CRAFTING_STATION_LINKS&&CRAFTING_STATION_LINKS.deployed(S));}
+function craftingStorages(){var storages=[S.inv,MANUAL_WORKBENCH.ensure(S).slots];if(window.CRAFTING_STATION_LINKS)storages=storages.concat(CRAFTING_STATION_LINKS.storages(S));return storages;}
 function orderedCraftStock(stock=craftInventorySnapshot()){return stock.orderedTools??=CRAFT_TOOLS.ordered(stock.storages,stock.tools);}
-function craftHave(k){return CORE.count(S.inv,k)+Object.values(S.tools).reduce((n,s)=>n+(s&&CONTENT.canonicalKey(s.k)===CONTENT.canonicalKey(k)?s.n??1:0),0);}
-function craftPlan(r,requireOutputSpace){return CRAFTER.plan(r,craftingStorages(),S.tools,{state:S,bench:S.bench>0,toolOnlyBoxes:[1],outputBoxes:[0],returnBoxes:[0],requireOutputSpace,station:r.station?MECHANISMS.stationFor(S,r.station):null});}
-function canMake(r) { return CRAFTER.plan(r,craftingStorages(),S.tools,{state:S,bench:S.bench>0,checkOnly:true,orderedStock:orderedCraftStock(),toolOnlyBoxes:[1],station:r.station?MECHANISMS.stationFor(S,r.station):null}).ok; }
+function craftHave(k){const stock=craftInventorySnapshot(),ck=CONTENT.canonicalKey(k),n=(stock.bag.get(ck)||0)+(stock.warehouse.get(ck)||0);return n+Object.values(S.tools).reduce((n,s)=>n+(s&&CONTENT.canonicalKey(s.k)===ck?s.n??1:0),0);}
+function craftPlan(r,requireOutputSpace){return CRAFTER.plan(r,craftingStorages(),S.tools,{state:S,bench:hasBench(),toolOnlyBoxes:[1],outputBoxes:[0],returnBoxes:[0],requireOutputSpace,station:r.station?MECHANISMS.stationFor(S,r.station):null});}
+function canMake(r) { return CRAFTER.plan(r,craftingStorages(),S.tools,{state:S,bench:hasBench(),checkOnly:true,orderedStock:orderedCraftStock(),toolOnlyBoxes:[1],station:r.station?MECHANISMS.stationFor(S,r.station):null}).ok; }
 
 /** 一条配方的"原料满足程度"，0~1，1 就是现在就能做。
  *  一个有工具就算满足；一格候选一个都没有就算缺；同一种料占好几格按合计量算，
@@ -584,6 +585,30 @@ function fillOf(r, picks) {
   }
   return unit ? got / unit : 1;
 }
+function ingredientAvailability(r) {
+  const stock=craftInventorySnapshot(),counts=new Map();
+  stock.bag.forEach((n,k)=>counts.set(k,(counts.get(k)||0)+n));
+  stock.warehouse.forEach((n,k)=>counts.set(k,(counts.get(k)||0)+n));
+  const out={},order=[],short=new Map();
+  if(r.grid)r.grid.forEach(i=>{if(i>=0)order.push(i);});
+  else r.slots.forEach((_,i)=>order.push(i));
+  order.forEach(i=>{
+    const slot=r.slots[i],kind=CRAFTER.slotKind(slot),choices=slot||[],p=pickAlt(slot,r.out+'|'+i);
+    if(kind.tool){out[i]={key:p?.k||choices[0],have:!!p};return;}
+    let chosen=null,have=false;
+    for(const raw of choices){
+      let key=null;
+      for(const [actual,n] of counts)if(n>0&&CONTENT.matches(raw,actual)){key=actual;break;}
+      if(key){chosen=key;have=true;if(!kind.retained)counts.set(key,counts.get(key)-1);break;}
+    }
+    if(!have&&p&&kind.retained){chosen=p.k;have=true;}
+    if(!chosen)chosen=p?.k||choices[0];
+    const key=CONTENT.canonicalKey(chosen);if(!have)short.set(key,(short.get(key)||0)+1);
+    out[i]={key:chosen,have:have};
+  });
+  short.forEach((n,key)=>{order.forEach(i=>{if(out[i]&&CONTENT.canonicalKey(out[i].key)===key)out[i].missing=n;});});
+  return out;
+}
 
 function make(r,times,requireOutputSpace=false) {
   QUESTS.observe(S);
@@ -601,7 +626,7 @@ function make(r,times,requireOutputSpace=false) {
       if(!DROPPED_ITEMS.valid(overflow))break;
       DROPPED_ITEMS.ensure(S);
     }
-    CRAFTER.commit(plan,craftingStorages(),S.tools);
+    CRAFTER.commit(plan,craftingStorages(),S.tools);if(window.CRAFTING_STATION_LINKS)CRAFTING_STATION_LINKS.sync(S);
     if(overflow.length)DROPPED_ITEMS.add(S,overflow);
     made++;
     for(const p of plan.produced){
@@ -611,6 +636,53 @@ function make(r,times,requireOutputSpace=false) {
   }
   if(made){markInv();markDetail();for(const[k,p]of Object.entries(receipts))gainTip(k,p.bag,p.warehouse,p.drops);}
   return made>0;
+}
+
+let autoCraftStamp='',autoCraftCache=new Map(),materialAutoStamp='',materialAutoCache=new Map();
+function autoCraftBookmarks(){
+  const out=[],seen=new Set();
+  for(const b of S.jei?.bookmarks||[]){
+    const r=CRAFT_BY_ID.get(b.recipeId);
+    if(!r||seen.has(r.id)||!MANUAL_WORKBENCH.acceptsRecipe(r))continue;
+    seen.add(r.id);out.push(r);
+  }
+  return out;
+}
+function autoCraftBase(){
+  return {processor:CRAFTER,storages:craftingStorages(),tools:S.tools,bench:hasBench(),toolOnlyBoxes:[1]};
+}
+function autoCraftCountText(n){const cap=window.CRAFTING_CHAIN?CRAFTING_CHAIN.MAX_COUNT:64;return n>=cap?cap+'+':String(n);}
+function materialAutoFor(key){
+  if(!window.CRAFTING_CHAIN||!key)return 0;
+  const stock=craftInventorySnapshot(),bookmarks=autoCraftBookmarks(),stamp=stock.epoch+':'+(hasBench()?1:0)+':'+bookmarks.map(x=>x.id).join(',');
+  if(stamp!==materialAutoStamp){materialAutoStamp=stamp;materialAutoCache.clear();}
+  const id=CONTENT.canonicalKey(key);
+  if(materialAutoCache.has(id))return materialAutoCache.get(id);
+  const n=CRAFTING_CHAIN.material(S,id,Object.assign({},autoCraftBase(),{bookmarks:bookmarks,max:CRAFTING_CHAIN.MAX_COUNT}));
+  materialAutoCache.set(id,n);return n;
+}
+function autoCraftInfo(r){
+  if(!window.CRAFTING_CHAIN||!MANUAL_WORKBENCH.acceptsRecipe(r))return {current:0,auto:0};
+  const stock=craftInventorySnapshot(),bookmarks=autoCraftBookmarks(),stamp=stock.epoch+':'+(hasBench()?1:0)+':'+bookmarks.map(x=>x.id).join(',');
+  if(stamp!==autoCraftStamp){autoCraftStamp=stamp;autoCraftCache.clear();}
+  if(autoCraftCache.has(r.id))return autoCraftCache.get(r.id);
+  const base=autoCraftBase();
+  const current=CRAFTING_CHAIN.estimate(S,r,Object.assign({},base,{bookmarks:[],max:CRAFTING_CHAIN.MAX_COUNT}));
+  const auto=bookmarks.length?CRAFTING_CHAIN.estimate(S,r,Object.assign({},base,{bookmarks:bookmarks,max:CRAFTING_CHAIN.MAX_COUNT})):current;
+  const info={current:current,auto:auto};autoCraftCache.set(r.id,info);return info;
+}
+function autoCraftRecipe(r){
+  if(!r||!window.CRAFTING_CHAIN||!MANUAL_WORKBENCH.acceptsRecipe(r))return;
+  const base=autoCraftBase();
+  const plan=CRAFTING_CHAIN.plan(S,r,Object.assign({},base,{bookmarks:autoCraftBookmarks()}));
+  if(!plan.ok){toastAt(null,'收藏配方不足以补齐原料');return;}
+  const result=CRAFTING_CHAIN.execute(S,plan,Object.assign({},base,{afterCommit:()=>{if(window.CRAFTING_STATION_LINKS)CRAFTING_STATION_LINKS.sync(S);}}));
+  if(result.made){
+    QUESTS.observe(S);markInv();markDynamic();markQuests();save();
+    if(S.ui.page==='craft'){renderList(true);renderDetail();}
+    renderDyn();
+    toastAt(null,result.ok?'自动合成完成，共 '+result.made+' 步':'已合成 '+result.made+' 步，后续材料或空间不足');
+  }else toastAt(null,result.code==='OUTPUT'?'产物或中间产物放不下':'自动合成失败');
 }
 
 /** 往物品栏塞一件工具（占一格）。塞不下返回 false。 */
@@ -1861,16 +1933,16 @@ function craftInventorySnapshot(){
   if(craftSnapshot?.signature===signature)return craftSnapshot;
   const [storages,tools]=structuredClone(current),bag=new Map(),warehouse=new Map();
   storages.forEach((arr,b)=>arr.forEach(s=>{
-    if(!s||b&&!CRAFT_TOOLS.rule(s.k).containerTool)return;
-    const m=b?warehouse:bag;
-    m.set(s.k,(m.get(s.k)||0)+(s.n??1));
+    if(!s||(b===1&&!CRAFT_TOOLS.rule(s.k).containerTool))return;
+    const m=b?warehouse:bag,key=CONTENT.canonicalKey(s.k);
+    m.set(key,(m.get(key)||0)+(s.n??1));
   }));
   return craftSnapshot={storages,tools,bag,warehouse,signature,epoch:++craftStockEpoch,picks:new WeakMap()};
 }
 let craftStockEpoch=0;
 function craftStockRevision(){return craftInventorySnapshot().epoch;}
 function craftAvailabilityContext(){
-  const bench=S.bench>0,stock=craftInventorySnapshot();
+  const bench=hasBench(),stock=craftInventorySnapshot();
   return {stock,bench,stamp:stock.epoch+':'+bench};
 }
 function canMakeAny(k){return craftAvailable(k,craftAvailabilityContext());}
@@ -2118,37 +2190,52 @@ function renderDetail() {
   list.sort((a,b)=>(ranks.get(a.r.id)??Infinity)-(ranks.get(b.r.id)??Infinity)||(a.i-b.i));
 
   /** 一个原料格。i 是 slots 的下标（同一格可能出现多次，共用一份）。 */
-  function ingCell(r, i, k, picks) {
+  function ingCell(r, i, k, picks, availability) {
     const slot = r.slots[i];
-    const p = picks[i];
+    const p = picks[i],state=availability&&availability[i];
     const group = CRAFT_TOOLS.spec(slot);
-    const alt = p?.k ?? group?.key ?? slot[0];
+    const alt = state?.key ?? p?.k ?? group?.key ?? slot[0];
+    const have = state ? state.have : !!p;
+    const tool = !!(p?.tool || isTool(alt));
     const selected = group && p ? nameOf(p.k) : null;
     const choices = group ? [...new Set(slot.map(nameOf))].filter(name => name !== selected) : slot;
     const shown = choices.slice(0,12);
     const listing = (group ? shown : shown.map(nameOf)).join(' / ') + (choices.length>12?' / 另 '+(choices.length-12)+' 种':'');
-    const tip = selected ? selected + (listing?'\n也可用 '+listing:'') : listing;
-    return '<span class="islot ' + (p ? 'have' : 'lack') +
-      (p?.tool || isTool(alt) ? ' tool' : '') +
+    const stockKey=CONTENT.canonicalKey(alt);
+    let tip = selected ? selected + (listing?'\n也可用 '+listing:'') : listing;
+    let stock=craftHave(stockKey),auto=0;
+    if(tool) tip += '\n工具';
+    else {
+      auto=materialAutoFor(stockKey);
+      tip += '\n库存 '+stock+'，可自动合成数量：'+autoCraftCountText(auto);
+      if(!auto) tip += '（无收藏配方或递归材料不足）';
+    }
+    if(!have) tip += '\n库存不足，还差 '+Math.max(1,state&&state.missing||1)+' 个';
+    const badge=tool?String(stock):'<span class="q">'+stock+'</span><span class="a">('+autoCraftCountText(auto)+')</span>';
+    return '<span class="islot ' + (have ? 'have' : 'lack') +
+      (tool ? ' tool' : '') +
       '" data-r="' + esc(k) + '" data-slot="' + i + '" data-go="' + esc(alt) +
       '" title="' + esc(tip) + '">' +
       iconOrText(alt, 34) +
-      '<span class="n' + (p ? '' : ' lack') + '">1</span></span>';
+      '<span class="n' + (have ? '' : ' lack') + '">'+badge+'</span></span>';
   }
 
   const shownRecipes=list.slice(0,20*(S.ui.recipePage||1));
   for (const it of shownRecipes) {
     const r = it.r;
     const picks = it.picks;
+    const availability = ingredientAvailability(r);
     const allok = canMake(r);
     const lock = benchLocked(r);
+    const counts = autoCraftInfo(r);
+    const autoOn = counts.auto>0 && !lock;
     h += '<div data-ui-key="recipe:'+esc(r.id)+'" data-craft-recipe="'+esc(r.id)+'" class="rc' + (allok && !lock ? ' can' : '') + (r.id===jump?' craft-jump':'') + '">';
     if (r.grid) {
       // 有真实摆放形状：画成 3x3 的合成表
       h += '<div class="grid3">';
       for (let pos = 0; pos < 9; pos++) {
         const i = r.grid[pos];
-        h += i < 0 ? '<span class="gvoid"></span>' : ingCell(r, i, k, picks);
+        h += i < 0 ? '<span class="gvoid"></span>' : ingCell(r, i, k, picks, availability);
       }
       h += '</div>';
     } else if (r.shapeless) {
@@ -2156,12 +2243,12 @@ function renderDetail() {
       // 另外标一句"无序"，免得看着像有讲究。
       h += '<div class="grid3 free">';
       for (let pos = 0; pos < Math.max(9,r.slots.length); pos++) {
-        h += pos < r.slots.length ? ingCell(r, pos, k, picks) : '<span class="gvoid"></span>';
+        h += pos < r.slots.length ? ingCell(r, pos, k, picks, availability) : '<span class="gvoid"></span>';
       }
       h += '</div><span class="ftag">无序</span>';
     } else {
       // 有形状但没对上的，横着排，绝不画一个可能是错的摆放
-      h += '<div class="ings">' + r.slots.map((_, i) => ingCell(r, i, k, picks)).join('') +
+      h += '<div class="ings">' + r.slots.map((_, i) => ingCell(r, i, k, picks, availability)).join('') +
            '</div>';
     }
     h += '<span class="arrow">→</span>' +
@@ -2176,7 +2263,10 @@ function renderDetail() {
            '<button class="btn big' + (n === 1 ? ' main' : '') +
            '" data-make="' + esc(k) + '" data-ri="' + it.i + '" data-mk="' + n + '"' +
            (allok && !lock ? '' : ' disabled') + '>' +
-           (n === 1 ? '合成一次' : '×' + n) + '</button>').join('') + '<button class="btn" data-manual-fill="'+esc(r.id)+'">摆放</button></span>';
+           (n === 1 ? '合成一次' : '×' + n) + '</button>').join('') +
+           '<button class="btn auto-craft" data-auto-craft="'+esc(r.id)+'"'+(autoOn?'':' disabled')+'>自动合成</button>'+
+           '<button class="btn" data-manual-fill="'+esc(r.id)+'">摆放</button></span>'+
+           '<span class="craft-counts">当前可合成（可自动合成）数量：'+autoCraftCountText(counts.current)+'（'+autoCraftCountText(counts.auto)+'）</span>';
     h += '</div>';
   }
   if(shownRecipes.length<list.length)h+='<button data-ui-key="more" class="btn" data-craft-more="1">继续显示配方（'+shownRecipes.length+' / '+list.length+'）</button>';
@@ -2778,7 +2868,7 @@ window.addEventListener('click',e=>{
 
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-worldscene],[data-repeatgo],[data-psrc],[data-pexp],[data-gostart],[data-pkcancel],' +
-    '[data-mkfur],[data-item],[data-tab],[data-make],[data-manual-fill],' +
+    '[data-mkfur],[data-item],[data-tab],[data-make],[data-auto-craft],[data-manual-fill],' +
     '[data-mk],[data-cell],[data-fur],[data-pick],[data-popclose],[data-quest],' +
     '[data-qclaim],[data-q-reward],[data-q-dev-complete],[data-qback],[data-quest-item],[data-quest-jump],[data-qcheck],[data-msgx],' +
     '[data-qx],[data-qchap],[data-cdeploy],[data-drawer-deploy],[data-drawer-remove],[data-warehouse-organize],[data-cdel],[data-dep],' +
@@ -2794,6 +2884,7 @@ document.addEventListener('click', e => {
     return;
   }
   const D = t.dataset;
+  if(D.autoCraft){const r=CRAFT_BY_ID.get(D.autoCraft);autoCraftRecipe(r);return;}
   if(D.manualFill){const r=GD.craft.find(r=>r.id===D.manualFill),result=MANUAL_WORKBENCH.fill(S,r);if(result.ok){markInv();save();renderDyn();MANUAL_WORKBENCH_UI.refresh();}else toastAt(null,({INPUT:'原料不足',OUTPUT:'背包放不下格内材料',WORKBENCH:'需要先放置工作台'})[result.code]||'无法摆入此配方');return;}
   if(t.matches('[data-cell],[data-ms],[data-fur],[data-cslot],[data-ch]'))return;
 
@@ -3178,6 +3269,7 @@ function renderFactory() {
   FACTORY.render(S, save);
 }
 
+window.openCraftTab=function(){if(!SPACEFLIGHT.canNavigate(S,'craft'))return;closePopup();S.ui.page='craft';applyView();save();};
 function applyView() {
   if(!SPACEFLIGHT.canNavigate(S,S.ui.page))S.ui.page='space';
   if(S.ui.page==='space'&&!SPACEFLIGHT.unlocked(S))S.ui.page='world';

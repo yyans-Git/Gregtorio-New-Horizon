@@ -42,7 +42,7 @@
   if(!mount)return;
   if(host.parentNode!==mount)mount.prepend(host);
   refreshTools(S);
-  var b=MANUAL_WORKBENCH.ensure(S),hit=MANUAL_WORKBENCH.match(S),next=JSON.stringify([S.bench>0,b.slots,hit&&hit.recipe.id]);if(next===signature)return;signature=next;
+  var b=MANUAL_WORKBENCH.ensure(S),hit=MANUAL_WORKBENCH.match(S),next=JSON.stringify([MANUAL_WORKBENCH.bench(S),b.slots,hit&&hit.recipe.id]);if(next===signature)return;signature=next;
   host.querySelectorAll('[data-workbench-slot]').forEach(function(el){var i=+el.dataset.workbenchSlot,s=b.slots[i],locked=!MANUAL_WORKBENCH.enabled(S,i),tip=s?hooks.name(s.k):locked?'放置工作台解锁此格':'';el.classList.toggle('locked',locked);el.setAttribute('aria-disabled',String(locked));if(tip)el.setAttribute('data-tip',tip);else el.removeAttribute('data-tip');el.removeAttribute('title');el.setAttribute('aria-label','工作台第 '+(i+1)+' 格'+(tip?'：'+tip:''));UI_KIT.patch(el,s?hooks.icon(s.k,30)+'<span class="n">'+ITEM_TRANSFER.count(s)+'</span>':'');});
   var result=host.querySelector('[data-workbench-result]'),tip=hit?hooks.name(hit.recipe.out)+'\nShift 点击批量合成到背包':'';result.disabled=!hit;if(tip)result.setAttribute('data-tip',tip);else result.removeAttribute('data-tip');result.removeAttribute('title');result.setAttribute('aria-label',hit?hooks.name(hit.recipe.out):'合成产物');UI_KIT.patch(result,hit?hooks.icon(hit.recipe.out,32)+'<span class="n">'+hit.recipe.n+'</span>':'');
  }
