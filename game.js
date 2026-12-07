@@ -2205,8 +2205,13 @@ function renderDetail() {
     let tip = selected ? selected + (listing?'\n也可用 '+listing:'') : listing;
     let stock=craftHave(stockKey),auto=0;
     if(tool) tip += '\n工具';
-    else auto=materialAutoFor(stockKey);
-    const badge=tool?String(stock):'<span class="q">'+stock+'</span><span class="a">('+autoCraftCountText(auto)+')</span>';
+    else {
+      auto=materialAutoFor(stockKey);
+      tip += '\n库存 '+stock+'，可自动合成数量：'+autoCraftCountText(auto);
+      if(!auto) tip += '（无收藏配方或递归材料不足）';
+    }
+    if(!have) tip += '\n库存不足，还差 '+Math.max(1,state&&state.missing||1)+' 个';
+    const badge=tool?String(stock):'<span class="ing-stock">'+stock+'</span><span class="ing-auto">('+autoCraftCountText(auto)+')</span>';
     return '<span class="islot ' + (have ? 'have' : 'lack') +
       (tool ? ' tool' : '') +
       '" data-r="' + esc(k) + '" data-slot="' + i + '" data-go="' + esc(alt) +
