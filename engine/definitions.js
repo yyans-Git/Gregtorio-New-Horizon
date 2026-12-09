@@ -30,12 +30,16 @@
         var output=pair?pair[1]:(cat.slots||{}).out;if(cat.id==='assembler'&&tier===1)input=6;
         var usesFluid=!!((cat.slots||{}).fluid);
         var capacity=t.fluidCapacity||cat.fluidCapacity||(usesFluid?8000*Math.pow(2,tier):0);
-        register({key:t.k,cat:cat.id,recipeMap:root.CONTENT?root.CONTENT.mapId(cat.id):'gt.recipe.'+cat.id,
+        var inputAmps=t.amps||cat.amps||2;
+        var definition=register({key:t.k,cat:cat.id,recipeMap:root.CONTENT?root.CONTENT.mapId(cat.id):'gt.recipe.'+cat.id,
           cn:t.name||cat.cn,en:cat.en||'',tier:tier,tag:t.tag||tagOf(tier),volt:voltage,
           behavior:cat.behavior||'batch_processor',slots:{in:input|0,out:output|0,fluid:capacity},
           fluidInputTanks:capacity?[capacity]:[],fluidOutputTanks:capacity?[capacity]:[],
-          energyCapacity:voltage*64,startEnergy:voltage*8,amperage:2,
+          energyCapacity:voltage*64,startEnergy:voltage*8,amperage:inputAmps,
           autoItems:true,autoFluids:usesFluid,controlCircuit:true,outputPolicy:'first_slots'});
+        // Multi-amp single-block machines (e.g. LV arc furnace 3A) may run
+        // recipes up to their full input rating instead of one amp.
+        if(inputAmps>2)definition.maxRecipeEUt=voltage*inputAmps;
       });
     });
     (ms.gens||[]).forEach(function(t){
