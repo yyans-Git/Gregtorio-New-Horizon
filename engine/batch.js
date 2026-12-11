@@ -167,7 +167,7 @@
       if(fluidFailure)return fluidFailure;
     }
     if(missingCircuit!==undefined)return{ok:false,code:'CIRCUIT',text:'电路编号不匹配',required:missingCircuit,hasFluidInputs:fluids.length>0};
-    var powerLimit=def.maxRecipeEUt||def.volt;
+    var powerLimit=def.recipeVoltageLimit||def.maxRecipeEUt||def.volt;
     if(m.structure&&m.structure.formed&&def.multiblock)powerLimit=m.structure.processingPowerEUt||powerLimit;
     var powerFailure=root.MULTIBLOCK_RULES&&MULTIBLOCK_RULES.power(recipe.eut,powerLimit);if(powerFailure)return powerFailure;
     var cond=recipe.conditions||{};
@@ -241,6 +241,8 @@
       else{
       var attempt=this.retry&&this.retry.begin(m,def,world);if(attempt===false)return false;
       var candidates=def.recipeCandidates?def.recipeCandidates(m,world):root.PROCESSING_ACCESS&&PROCESSING_ACCESS.candidates(m,def,null,world);if(candidates===undefined)candidates=m.recipeLock?[this.content.recipe(m.recipeLock)]:this.content.processingCandidates(def.recipeMap,m.ins,m.tanksIn);
+      if(root.MACHINE_STORAGE?.toolProfile(m))candidates=MACHINE_STORAGE.prioritize(m,candidates,
+        function(req,item,recipe){return self.matches(req,item,recipe);});
       var best=null;
       for(var i=0;i<candidates.length;i++){
         var r=candidates[i];if(!r)continue;

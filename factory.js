@@ -11,6 +11,26 @@
   var st = { move:null, plan:null, demolition:false, drawing: false, last: null, place: null };
   var linePointer = null;
 
+  RESOURCE_UI.registerPanel('world_fluid_pump',function(host,m,S,save){
+   var list=PUMPS.entries(m);
+   if(!list.length)return;
+   var row=document.createElement('label'),select=document.createElement('select');
+   row.textContent='抽取流体 ';
+   select.setAttribute('aria-label','开采流体');
+   list.forEach(function(source){
+    var option=document.createElement('option');
+    option.value=source[0];
+    option.textContent=FLUID_PRESENTATION.name(option.value);
+    select.appendChild(option);
+   });
+   select.value=PUMPS.selected(m,list);
+   select.onchange=function(){
+    if(PUMPS.setFluid(m,select.value).ok&&save)save();
+   };
+   row.appendChild(select);
+   host.appendChild(row);
+  });
+
   function GD_() { return typeof GD !== 'undefined' ? GD : window.GD; }
   function nameOf_(k) { var d=window.DEFS&&DEFS.of(k);return d&&d.entityName||((typeof nameOf === 'function') ? nameOf(k) : (GD_().items[k] || k)); }
   function iconOrText_(k, px) {
@@ -23,11 +43,11 @@
 
   /* 机器正面图：modicons/face/*.png 是 16×16 原图放大版，铺满格子才饱满。
    * 没有正面图的退回图集里的透视图标。 */
-  function faceHtml(k, px) {
+  function faceHtml(k, px, machine) {
     var model={k:k},art;
     if(window.TANK_PRESENTATION&&TANK_PRESENTATION.supported(model))art=TANK_PRESENTATION.body(model,px);
     else {
-      var face=!FRONT_FACES.isometric(k)&&(GD_().gridFaceIcons&&GD_().gridFaceIcons[k]||GD_().faceIcons&&GD_().faceIcons[k]);
+      var face=(machine&&window.LINE_STORAGE?.face(machine))||!FRONT_FACES.isometric(k)&&(GD_().gridFaceIcons&&GD_().gridFaceIcons[k]||GD_().faceIcons&&GD_().faceIcons[k]);
       art=face?'<img src="'+face+'" alt="">':iconOrText_(k,px);
     }
     return '<span class="facebox" style="width:'+px+'px;height:'+px+'px">'+art+'</span>';
@@ -658,7 +678,11 @@
   /* 状态词照 GT 的 lang 来（GT5U.gui.text.*）：合成运行中 / 物品输出空间不足 /
    * 流体输出空间不足 / 缺料要点名。别再造词。 */
   function stateOf(m,structurePanel) {
-    var state=MACHINE_STATUS.read(m);return[structurePanel&&state.key==='structure'?state.label:state.detail,state.tone];
+    if(structurePanel&&DEFS.of(m.k)?.requiresStructure&&!m.structure?.formed){
+      var structure=MACHINE_STATUS.states.structure;
+      return [structure[0],structure[1]];
+    }
+    var state=MACHINE_STATUS.read(m);return [state.detail,state.tone];
   }
 
   /* 差哪一样？挑一条已经有部分料的配方，把它还缺的东西点名 */
@@ -1270,7 +1294,9 @@ var ITEM_PER_SEC = 8;            // 每秒最多挪这么多个
       var v = n | 0;
       var side = v >= 0 && v <= 3 ? v : -1;
       if (outFaceOf(m) === side) return false;
-      m.outFace = side;
+      if (definition.storageItemOutlet) {
+        if (!LINE_STORAGE.setOutlet(S,m,side)) return false;
+      } else m.outFace = side;
     }
     if (save) save();
     render(S, save);
@@ -1345,6 +1371,8 @@ var ITEM_PER_SEC = 8;            // 每秒最多挪这么多个
   }
 
   /* 虚拟电路：空槽与0号不同，24之后回到空槽。 */
+  var toolPickerOpen = null;
+  var toolLabels = {die:'模头',mold:'模具',lens:'透镜'};
   var circOpen = null;              // 哪台机器的数字盘是展开的（只是界面状态，不存档）
 
   /* 电路槽与Shift打开的0~24号选择盘。 */
@@ -1365,6 +1393,63 @@ var ITEM_PER_SEC = 8;            // 每秒最多挪这么多个
     return h + '</div>';
   }
 
+  function toolSlotLayout(layout,profile,controlCircuit){
+    if(profile&&!controlCircuit)layout.circuit=null;
+    var frame=MACHINE_LAYOUT.frame(layout);
+    if(!profile)return {frame:frame};
+    var anchor=layout.circuit?{x:layout.circuit.x+20,y:layout.circuit.y}:
+      {x:layout.cells.find(function(c){return c.kind==='in';})?.x??frame.left,y:frame.top+frame.height};
+    frame=Object.assign({},frame,{width:Math.max(frame.width,anchor.x+22-frame.left),
+      height:Math.max(frame.height,anchor.y+22-frame.top)});
+    return {frame:frame,anchor:anchor};
+  }
+
+  function toolPickerHtml(m,profile,tools){
+    var label=toolLabels[profile.shape],opened=toolPickerOpen===m.uid;
+    var tip=tools.length?label+'\n'+tools.map(function(s){return nameOf_(s.k);}).join('\n'):'选择'+label;
+    var icons=tools.map(function(s){return iconHtml(s.k,tools.length>1?13:30);}).join('');
+    var summary=tools.length>1?'<span class="machine-tool-icons">'+icons+'</span>':
+      icons||'<span class="machine-tool-label">'+label+'</span>';
+    return '<button type="button" class="mslot machine-tool-choice'+(tools.length?'':' mslot-empty')+'" data-tool-picker="'+esc(m.uid)+
+      '" aria-expanded="'+opened+'" aria-label="'+esc(tip)+'" data-tip="'+esc(tip)+'">'+summary+'</button>';
+  }
+
+  function toolChoicesHtml(m,profile,tools,anchor,hasCircuit){
+    if(toolPickerOpen!==m.uid)return '';
+    var chosen=MACHINE_STORAGE.storageChoices(m),label=toolLabels[profile.shape];
+    var html='<div class="machine-tool-picker'+(hasCircuit?'':' from-left')+'" role="group" aria-label="'+label+
+      '" style="--tool-x:'+anchor.x+';--tool-y:'+anchor.y+'">';
+    for(var i=0;i<profile.shapeSlots;i++){
+      var s=m.personalStorage?.shapes?.[i];
+      if(!s){html+='<span class="mslot mslot-empty machine-tool-vacancy" aria-hidden="true"></span>';continue;}
+      var on=chosen.some(function(e){return e.index===i&&e.key===s.k;}),name=esc(nameOf_(s.k));
+      html+='<button type="button" class="mslot" data-tool-choose="'+i+'" data-tool-key="'+esc(s.k)+
+        '" aria-pressed="'+on+'" aria-label="'+name+'" data-tip="'+name+'"'+
+        (!on&&profile.shapeLimit>1&&chosen.length>=profile.shapeLimit?' disabled':'')+'>'+iconHtml(s.k,28)+'</button>';
+    }
+    return html+'<button type="button" class="mslot machine-tool-clear" data-tool-choose="-1" aria-pressed="'+!tools.length+
+      '" aria-label="清空'+label+'选择" data-tip="清空'+label+'选择">空</button></div>';
+  }
+
+  function operateToolPicker(uid,index,key,S,save){
+    var hit=openMachine(S.fx);
+    if(!hit||uid&&hit.m.uid!==uid)return;
+    var m=hit.m,profile=MACHINE_STORAGE.toolProfile(m);
+    if(!profile)return;
+    if(index==null){toolPickerOpen=toolPickerOpen===m.uid?null:m.uid;circOpen=null;}
+    else if(toolPickerOpen===m.uid){
+      var entries=MACHINE_STORAGE.storageChoices(m);
+      if(index<0)entries=[];
+      else if(profile.shapeLimit===1)entries=[{index:index,key:key}];
+      else if(entries.some(function(e){return e.index===index&&e.key===key;}))entries=entries.filter(function(e){return e.index!==index;});
+      else entries=entries.concat({index:index,key:key});
+      if(!MACHINE_STORAGE.selection(m,entries))return;
+      if(index<0||profile.shapeLimit===1)toolPickerOpen=null;
+      if(save)save();
+    }
+    refreshOpen(S,save);
+  }
+
   function refreshOpen(S, save) {
     if (openUid == null) return;
     var f = ensure(S);
@@ -1373,6 +1458,7 @@ var ITEM_PER_SEC = 8;            // 每秒最多挪这么多个
 
   /* 点槽位：开/关数字盘 */
   function toggleCircuit(uid, S, save) {
+    toolPickerOpen=null;
     circOpen = (String(circOpen) === String(uid)) ? null : uid;
     refreshOpen(S, save);
   }
@@ -1392,6 +1478,11 @@ var ITEM_PER_SEC = 8;            // 每秒最多挪这么多个
 
   /* 点别处就收起来（面板不铺遮罩，点哪儿都可能落在外面） */
   function closeCircuitPicker(target, S, save) {
+    if(toolPickerOpen&&(!target||!target.closest('.machine-tool-picker,[data-tool-picker]'))){
+      toolPickerOpen=null;
+      document.querySelector('#popup .machine-tool-picker')?.remove();
+      document.querySelector('#popup [data-tool-picker]')?.setAttribute('aria-expanded','false');
+    }
     if (!circOpen) return;
     if (target && target.closest && target.closest('.cgrid,[data-cir]')) return;
     circOpen = null;
@@ -1412,25 +1503,27 @@ var ITEM_PER_SEC = 8;            // 每秒最多挪这么多个
   }
 
   function machineHtml(m, i) {
+    var issueRegion='<div class="mb-structure-issues" role="region" aria-label="结构问题" data-ui-preserve hidden></div>';
     if(window.MULTIBLOCKS&&MULTIBLOCKS.managed(m)){
       var status=stateOf(m,true),controller=circuitHtml(m),batchTelemetry=DEFS.of(m.k).showBatchTelemetry!==false,barOnly=compactEnergyMeter(m);
       var progress=m.job?100*m.job.progressTicks/m.job.durationTicks:0;
       return '<div class="mx mx-multi"><section class="machine-process"><div class="mb-process-line" data-energy-amount="'+!barOnly+'"><div class="mb-work-state"><div class="mx-st mx-'+status[1]+'">'+esc(status[0])+'</div>'+
         (batchTelemetry?'<div class="mx-bar" aria-label="加工进度"><i style="width:'+progress+'%"></i></div>':'')+'</div>'+
-        (euHtml(m,barOnly)||'<div class="mx-eu"></div>')+(controller?'<div class="mx-controller-circuit">'+controller+'</div>':'')+'</div>'+
+        (euHtml(m,barOnly)||'<div class="mx-eu"></div>')+(controller?'<div class="mx-controller-circuit">'+controller+'</div>':'')+'</div>'+issueRegion+
         (batchTelemetry?'<div class="mx-batch-info" data-ui-preserve="1"></div>':'')+
         '<div class="mx-fluid-readings" data-ui-preserve="1"></div><div class="resource-host" data-ui-preserve="1"></div></section><section class="structure-host" data-ui-preserve="1"></section><div class="behavior-host" data-ui-preserve="1"></div></div>';
     }
-    var d=STRUCTURES.instance(m),layout=MACHINE_LAYOUT.compact(MACHINE_LAYOUT.plan(d)),st=stateOf(m),pct=m.job?Math.min(1,m.job.progressTicks/m.job.durationTicks):0;
+    var d=STRUCTURES.instance(m),layout=MACHINE_LAYOUT.compact(MACHINE_LAYOUT.plan(d)),st=stateOf(m,d.requiresStructure),pct=m.job?Math.min(1,m.job.progressTicks/m.job.durationTicks):0;
     var bodyLayout=MULTIBLOCK_WINDOW.bodyLayout(m);
+    var structureIssues=d.requiresStructure?issueRegion:'';
     if(bodyLayout&&d.sharedFluidStorage)layout.progress=null;
     var structure='<section class="structure-host" data-ui-preserve="1"></section>';
     var statusLine='<div class="mx-st mx-'+st[1]+'">'+esc(st[0])+'</div>';
     if(bodyLayout&&d.pipeOnly){
       return '<div class="mx"><section class="machine-process"><div class="mb-body-readout">'+statusLine+
-        '<strong data-water-volume aria-label="储水">'+waterVolume(m,d)+'</strong></div></section>'+structure+'</div>';
+        '<strong data-water-volume aria-label="储水">'+waterVolume(m,d)+'</strong></div>'+structureIssues+'</section>'+structure+'</div>';
     }
-    if(d.pipeOnly)return '<div class="mx"><section class="machine-process"><div class="water-summary"><span>储水</span><strong data-water-volume>'+waterVolume(m,d)+'</strong></div><div class="mx-st">'+esc(st[0])+'</div><div class="mx-batch-info" data-ui-preserve="1"></div><div class="mx-fluid-readings" data-ui-preserve="1"></div><div class="resource-host" data-ui-preserve="1"></div></section><section class="structure-host" data-ui-preserve="1"></section></div>';
+    if(d.pipeOnly)return '<div class="mx"><section class="machine-process"><div class="water-summary"><span>储水</span><strong data-water-volume>'+waterVolume(m,d)+'</strong></div>'+statusLine+structureIssues+'<div class="mx-batch-info" data-ui-preserve="1"></div><div class="mx-fluid-readings" data-ui-preserve="1"></div><div class="resource-host" data-ui-preserve="1"></div></section><section class="structure-host" data-ui-preserve="1"></section></div>';
     var settings=d.noFaceSettings&&d.supportsCovers!==true?structure:d.storage?'':'<section class="machine-settings"><div class="machine-io-host" data-ui-preserve="1"></div>'+structure+'</section>';
     if(d.tankFront)return '<div class="mx"><section class="machine-process tank-storage">'+
       fslotHtml(i,m.tanksIn[0],'fin',0,null,null,d.fluidInputTanks[0])+TANK_PRESENTATION.readout(m)+'</section>'+settings+'</div>';
@@ -1445,11 +1538,17 @@ var ITEM_PER_SEC = 8;            // 每秒最多挪这么多个
       return '<div class="native-cell'+(c.w?' native-gauge':'')+'" data-native-kind="'+c.kind+'" data-native-index="'+c.index+'" style="--nx:'+c.x+';--ny:'+c.y+';--nw:'+(c.w||18)+';--nh:'+(c.h||18)+'">'+html+(c.label?'<span class="native-cell-label">'+esc(c.label)+'</span>':'')+'</div>';
     }).join('');
     if(layout.heat)cells+='<div class="native-cell native-heat" style="--nx:96;--ny:25;--nw:10;--nh:54" title="温度 '+Math.floor(m.temperature||0)+'°C"><i style="height:'+Math.max(0,Math.min(100,(m.temperature||0)/d.thermal.maxTemperature*100))+'%"></i></div>';
+    var toolProfile=MACHINE_STORAGE.toolProfile(m);
+    var placement=toolSlotLayout(layout,toolProfile,d.controlCircuit),frame=placement.frame,picker='';
     var circuit=layout.circuit&&circuitHtml(m);if(circuit)cells+='<div class="native-cell native-circuit" style="--nx:'+layout.circuit.x+';--ny:'+layout.circuit.y+'">'+circuit+'</div>';
-    var frame=MACHINE_LAYOUT.frame(layout);
-    var native='<div class="machine-native" style="--native-width:'+frame.width+';--native-height:'+frame.height+';--native-top:'+frame.top+';--native-left:'+frame.left+'">'+cells+progressHtml(layout.progress,pct)+'</div>';
-    if(bodyLayout&&d.sharedFluidStorage)return '<div class="mx"><section class="machine-process"><div class="mb-body-readout mb-body-tank">'+native+statusLine+'</div></section>'+structure+'</div>';
-    if(bodyLayout)return '<div class="mx"><section class="machine-process"><div class="mb-body-readout">'+statusLine+'<div class="mx-work-readout" data-ui-preserve="1"></div></div>'+native+'</section>'+structure+'</div>';
+    if(toolProfile){
+      var tool=placement.anchor,tools=MACHINE_STORAGE.selected(m);
+      cells+='<div class="native-cell native-tool-choice" style="--nx:'+tool.x+';--ny:'+tool.y+'">'+toolPickerHtml(m,toolProfile,tools)+'</div>';
+      picker=toolChoicesHtml(m,toolProfile,tools,tool,!!layout.circuit);
+    }
+    var native='<div class="machine-native" style="--native-width:'+frame.width+';--native-height:'+frame.height+';--native-top:'+frame.top+';--native-left:'+frame.left+'">'+cells+progressHtml(layout.progress,pct)+picker+'</div>';
+    if(bodyLayout&&d.sharedFluidStorage)return '<div class="mx"><section class="machine-process"><div class="mb-body-readout mb-body-tank">'+native+statusLine+'</div>'+structureIssues+'</section>'+structure+'</div>';
+    if(bodyLayout)return '<div class="mx"><section class="machine-process"><div class="mb-body-readout">'+statusLine+'<div class="mx-work-readout" data-ui-preserve="1"></div></div>'+structureIssues+native+'</section>'+structure+'</div>';
     var h='<div class="mx"><section class="machine-process">'+native;
     if(d.steamPowered)h+='<div class="mx-steam"><span class="mx-fl-l">蒸汽</span>'+fslotHtml(i,(m.tanksEnergy||[])[0],'energy')+'<span class="dim"> / '+d.steamCapacity+' mB</span></div>';
     var energy=euHtml(m,!d.requiresStructure),storage=MACHINE_STORAGE.profile(DEFS.of(m.k));
@@ -1457,7 +1556,7 @@ var ITEM_PER_SEC = 8;            // 每秒最多挪这么多个
     h+=equipment.personal;
     h+=storage&&storage.electric?'':energy;
     h+=layout.progress?'<div class="mx-single-readout">'+statusLine+'<div class="mx-work-readout" data-ui-preserve="1"></div></div>':statusLine;
-    h+='<div class="mx-process-info"></div>';
+    h+=structureIssues+'<div class="mx-process-info"></div>';
     return h+'<div class="mx-batch-info" data-ui-preserve="1"></div><div class="mx-fluid-readings" data-ui-preserve="1"></div><div class="resource-host" data-ui-preserve="1"></div></section>'+equipment.shapes+settings+'</div>';
   }
 
@@ -1522,6 +1621,12 @@ var ITEM_PER_SEC = 8;            // 每秒最多挪这么多个
     if (!hit || !box) return;
     var m = hit.m;
     if(!DEFS.of(m.k)){toast('缺少设备定义');return;}
+    mountMachineDetail(m, f, S, save, box);
+    if (!box.hidden && box.firstElementChild) box.firstElementChild.dataset.factoryMachineWindow = '';
+  }
+
+  function mountMachineDetail(m, f, S, save, box) {
+    var uid = m.uid;
     if(window.TRASH_SINKS&&TRASH_SINKS.kind(m))return TRASH_SINKS_UI.open(m.uid,S,save);
     if(window.LINE_STORAGE_UI&&LINE_STORAGE_UI.supports(m))return LINE_STORAGE_UI.open(m.uid,S,save);
     if(window.SHARED_CARGO&&SHARED_CARGO.isCargo(m))return SHARED_CARGO_UI.open(m,S,save);
@@ -1534,6 +1639,7 @@ var ITEM_PER_SEC = 8;            // 每秒最多挪这么多个
     ENGINE.ensure(m);
     if(String(openUid)===String(uid)&&box.querySelector('.mxwin')&&!box.hidden){positionMachineWindow(m,box,STRUCTURES.instance(m));refreshDetail(f,S,save,true);return;}
     if (String(circOpen) !== String(m.uid)) circOpen = null;
+    toolPickerOpen=null;
     if(String(openUid)!==String(m.uid)){MACHINE_IO.clear();}if(String(openUid)!==String(m.uid)||!inputSelection)inputSelection={uid:m.uid,kind:slotCounts(m.k)[0]>0?'in':DEFS.of(m.k).steamPowered?'energy':'fin',index:0};
     openUid = m.uid;
     chestOpen = null;
@@ -1741,7 +1847,8 @@ var ITEM_PER_SEC = 8;            // 每秒最多挪这么多个
     mountNote(box,m,ENGINE.state,typeof save==='function'?save:null);
     var win=box.querySelector('.mxwin');if(!win)return;
     win.dataset.machineBehavior=definition.behavior;
-    var frame=MACHINE_LAYOUT.frame(MACHINE_LAYOUT.compact(MACHINE_LAYOUT.plan(definition)));
+    var layout=MACHINE_LAYOUT.compact(MACHINE_LAYOUT.plan(definition));
+    var frame=toolSlotLayout(layout,MACHINE_STORAGE.toolProfile(m),definition.controlCircuit).frame;
     var zoom=typeof uiZoom==='function'?uiZoom():1,right=document.getElementById('quests').getBoundingClientRect();
     var screen=window.innerWidth/zoom,available=(right.width>1?right.left:window.innerWidth)/zoom;
     var multi=window.MULTIBLOCK_WINDOW&&MULTIBLOCK_WINDOW.supported(m),small=!multi&&!definition.requiresStructure;
@@ -1779,7 +1886,7 @@ var ITEM_PER_SEC = 8;            // 每秒最多挪这么多个
     box.style.setProperty('--machine-left',Math.max(12,Math.min((screen-positionedWidth)/2,available-positionedWidth-12))+'px');
     if(multi)MULTIBLOCK_LAYOUT.fitWindow(win,zoom>1.5);
   }
-  function machineSignature(m){var def0=DEFS.of(m.k),behaviorHook=window.ENGINE&&ENGINE.behaviors&&def0&&ENGINE.behaviors[def0.behavior],extra=behaviorHook&&behaviorHook.signature?behaviorHook.signature(m):null;return JSON.stringify([extra,m.ins,m.outs,m.tanksIn,m.tanksOut,m.tanksEnergy,!!m.job,m.circ,m.circuitConfigured,m.configurationItem,m.controllerCircuit,m.outFace,m.autoItems,m.autoFluids,m.allowInputFromOutputSide,m.covers,m.enabled,m.workAllowed,m.workStopped,m.structure&&[m.structure.formed,m.structure.variant],inputSelection,circOpen,coilOpen]);}
+  function machineSignature(m){var def0=DEFS.of(m.k),behaviorHook=window.ENGINE&&ENGINE.behaviors&&def0&&ENGINE.behaviors[def0.behavior],extra=behaviorHook&&behaviorHook.signature?behaviorHook.signature(m):null;return JSON.stringify([extra,m.ins,m.outs,m.tanksIn,m.tanksOut,m.tanksEnergy,!!m.job,m.circ,m.circuitConfigured,m.configurationItem,m.processingTools,m.personalStorage?.shapes,toolPickerOpen,m.controllerCircuit,m.outFace,m.autoItems,m.autoFluids,m.allowInputFromOutputSide,m.covers,m.enabled,m.workAllowed,m.workStopped,m.structure&&[m.structure.formed,m.structure.variant],inputSelection,circOpen,coilOpen]);}
   function refreshDetail(f,S,save,force){
     if(openUid==null)return;var box=document.getElementById('popup'),hit=openMachine(f);
     if(!box||box.hidden||!hit){if(box&&!hit)box.hidden=true;openUid=null;return;}var m=hit.m,node=box.querySelector('.mx');if(!node)return;
@@ -1803,7 +1910,7 @@ var ITEM_PER_SEC = 8;            // 每秒最多挪这么多个
     var storage=node.querySelector('.super-chest-display');if(storage)UI_KIT.patch(storage,superChestDisplay(m,STRUCTURES.instance(m)));
     var heat=node.querySelector('.native-heat');if(heat){var definition=STRUCTURES.instance(m);heat.title='温度 '+Math.floor(m.temperature||0)+'°C';heat.querySelector('i').style.height=Math.max(0,Math.min(100,(m.temperature||0)/definition.thermal.maxTemperature*100))+'%';}
     var water=node.querySelector('[data-water-volume]');if(water){var volume=waterVolume(m,DEFS.of(m.k));if(water.innerHTML!==volume)water.innerHTML=volume;}
-    var state=stateOf(m,node.classList.contains('mx-multi')),label=node.querySelector('.mx-st');
+    var state=stateOf(m,DEFS.of(m.k).requiresStructure),label=node.querySelector('.mx-st');
     if(label){
       var statusClass='mx-st mx-'+state[1];
       if(label.textContent!==state[0])label.textContent=state[0];
@@ -1928,11 +2035,14 @@ var ITEM_PER_SEC = 8;            // 每秒最多挪这么多个
     if(nav.childElementCount)header.insertBefore(nav,header.querySelector('[data-popclose]'));
   }
   function openPipeSettings(cell,S,save,kind,side){
-    var board=BLUEPRINTS.active(S);if(kind&&GRID_TRANSPORTS.family(kind).id==='eio'||!kind&&(board.eioItem[cell]||board.eioFluid[cell])){openUid=null;chestOpen=null;EIO_UI.open(cell,S,save,kind,side);mountTransportSwitcher(cell,S,save,kind||GRID_TRANSPORTS.at(board,cell).find(function(k){return GRID_TRANSPORTS.family(k).id==='eio';}));return;}
+    var board=BLUEPRINTS.active(S),layers=GRID_TRANSPORTS.at(board,cell);
+    if(!layers.includes(kind))kind=layers.find(function(k){return GRID_TRANSPORTS.family(k).id==='eio';})||layers[0];
+    if(!kind)return;
+    if(GRID_TRANSPORTS.family(kind).id==='eio'){openUid=null;chestOpen=null;EIO_UI.open(cell,S,save,kind,side);mountTransportSwitcher(cell,S,save,kind);return;}
     var box=document.getElementById('popup');if(!box)return;openUid=null;chestOpen=null;box.hidden=false;box.classList.add('noback');
-    box.innerHTML='<div class="box mxwin pipe-window"><header><h3>管道设置，'+esc(cell)+'</h3><button class="btn" data-popclose="1">关闭</button></header><div class="pipe-settings"></div></div>';
-    PIPE_UI.mount(box.querySelector('.pipe-settings'),cell,S,save);
-    mountTransportSwitcher(cell,S,save,kind||GRID_TRANSPORTS.at(board,cell)[0]);
+    box.innerHTML='<div class="box mxwin pipe-window"><header><h3></h3><nav class="pipe-kind-tabs" aria-label="切换管线" hidden></nav><button class="btn" data-popclose="1">关闭</button></header><div class="pipe-settings"></div></div>';
+    PIPE_UI.mount(box.querySelector('.pipe-settings'),cell,S,save,kind,side);
+    mountTransportSwitcher(cell,S,save,kind);
   }
 
   function beginMove(uid,S,save){
@@ -2021,8 +2131,21 @@ var ITEM_PER_SEC = 8;            // 每秒最多挪这么多个
     var cameraTools=document.createElement('div');cameraTools.className='fx-camera-tools';manager.appendChild(cameraTools);
     function action(parent,label,fn){var b=document.createElement('button');b.className='fx-tool';b.textContent=label;b.onclick=fn;parent.appendChild(b);return b;}
     function switchBoard(id){if(!ITEM_DRAG.returnHeld()||!BLUEPRINTS.select(S,id).ok)return;resetBoardInteraction();var popup=document.getElementById('popup');if(popup)popup.hidden=true;if(save)save();render(S,save);}
+    function requestBoardRemoval(){
+      confirmBox('删除「'+board.name+'」','<p>删除此画布将使所有内容物进入掉落物。是否删除？</p>','删除',function(){
+        if(!ITEM_DRAG.returnHeld())return;
+        var result=BLUEPRINTS.remove(S,board.id);
+        if(!result.ok){toast(result.text);return;}
+        resetBoardInteraction();var popup=document.getElementById('popup');if(popup)popup.hidden=true;
+        if(save)save();
+        DROPPED_ITEMS.render(S);
+        render(S,save);
+        toast(result.text);
+      },'取消');
+    }
     function revealBoard(node){
-      var start=node.offsetLeft-2,end=node.offsetLeft+node.offsetWidth+2;
+      var left=node.previousElementSibling?.hasAttribute('data-fx-delete')?node.previousElementSibling:node;
+      var start=left.offsetLeft-2,end=node.offsetLeft+node.offsetWidth+2;
       if(start<strip.scrollLeft||end-start>strip.clientWidth)strip.scrollLeft=start;
       else if(end>strip.scrollLeft+strip.clientWidth)strip.scrollLeft=end-strip.clientWidth;
     }
@@ -2043,7 +2166,13 @@ var ITEM_PER_SEC = 8;            // 每秒最多挪这么多个
     }
     var currentButton;
     available.forEach(function(b){
-      var selected=b.id===board.id,button=action(strip,b.name,function(){if(!selected)switchBoard(b.id);else if(ITEM_DRAG.returnHeld())editBoardName(button);});
+      var selected=b.id===board.id;
+      if(selected){
+        var remove=action(strip,'删除',requestBoardRemoval);
+        remove.dataset.fxDelete='';remove.setAttribute('aria-label','删除当前画布');
+        remove.disabled=!BLUEPRINTS.canRemove(S,b);
+      }
+      var button=action(strip,b.name,function(){if(!selected)switchBoard(b.id);else if(ITEM_DRAG.returnHeld())editBoardName(button);});
       button.type='button';button.dataset.fxBoard=b.id;button.setAttribute('aria-pressed',String(selected));
       if(selected)button.dataset.tip='重命名';
       if(selected){button.classList.add('on');currentButton=button;}
@@ -2255,7 +2384,7 @@ var ITEM_PER_SEC = 8;            // 每秒最多挪这么多个
         var sharedLayers=DEFS.of(m.k)?.sharedGridLayers,cell=key(m.x,m.y);
         var shared=!!(sharedLayers&&sharedLayers.some(function(layer){return !!f[layer]?.[cell];}));
         el.toggleAttribute('data-shared-conduit',shared);
-        var body = (shape?MULTIBLOCK_UI.bodyHtml(m,U):window.AE_PRESENTATION&&AE_PRESENTATION.supported(m)?'<span data-ae-face>'+AE_PRESENTATION.body(m,MACHINE_ICON,S,shared)+'</span>':window.TANK_PRESENTATION&&TANK_PRESENTATION.supported(m)?TANK_PRESENTATION.body(m,MACHINE_ICON):faceHtml(m.k, MACHINE_ICON)) +
+        var body = (shape?MULTIBLOCK_UI.bodyHtml(m,U):window.AE_PRESENTATION&&AE_PRESENTATION.supported(m)?'<span data-ae-face>'+AE_PRESENTATION.body(m,MACHINE_ICON,S,shared)+'</span>':window.TANK_PRESENTATION&&TANK_PRESENTATION.supported(m)?TANK_PRESENTATION.body(m,MACHINE_ICON):faceHtml(m.k, MACHINE_ICON,m)) +
           (WAREHOUSE_DRAWERS.isDrawer(m)?'<span class="drawer-canvas-contents"></span>':'') +
           (shape?'<span class="fx-unformed"'+(m.structure&&m.structure.formed?' hidden':'')+' aria-label="结构未完成">!</span>':'')+'<span class="fx-status" data-status-key="'+state.key+'" data-tone="'+state.tone+'" aria-hidden="true">'+MACHINE_STATUS.html(state)+'</span>';
         if(el._body!==body){UI_KIT.patch(el,body);el._body=body;el._drawerContents=undefined;}if(WAREHOUSE_DRAWERS.isDrawer(m))DRAWER_UI.refreshFace(el,m);if(window.MACHINE_VISUALS&&!existing)MACHINE_VISUALS.refresh(m,el,state);if(!existing)world.appendChild(el);
@@ -2393,14 +2522,17 @@ var ITEM_PER_SEC = 8;            // 每秒最多挪这么多个
   }
   function windowTargetAt(e,state){
     var S0=state||windowState();if(!S0||!e||!e.target)return null;
-    if(window.ITEM_CURSOR&&ITEM_CURSOR.held(S0))return null;
+    var holding=window.ITEM_CURSOR&&ITEM_CURSOR.held(S0);
+    if(holding&&(e.button!==0||!e.target.closest('.fx-stage')||e.target.closest('.fx-connection-editor')))return null;
     if(st.place||st.move||st.plan)return null;
     var cv=windowCanvas();if(!cv)return null;
     var view=windowView(S0);
     var c=cellOf(cv,view,e);if(!c)return null;
-    var m=machineAt(view,c.x,c.y);
-    if(m)return{type:'machine',uid:m.uid};
-    var kk=key(c.x,c.y);
+    var m=machineAt(view,c.x,c.y),kk=key(c.x,c.y);
+    if(m&&(!holding||!GRID_TRANSPORTS.at(view,kk).some(function(kind){return DEFS.of(m.k)?.sharedGridLayers?.includes(kind);}))){
+      return{type:'machine',uid:m.uid};
+    }
+    if(holding)return null;
     if(view.chest&&view.chest[kk])return{type:'chest',cell:kk};
     if(GRID_TRANSPORTS.at(view,kk).length)return{type:'pipe',cell:kk};
     return null;
@@ -2434,6 +2566,7 @@ var ITEM_PER_SEC = 8;            // 每秒最多挪这么多个
     setCircuit: setCircuit,
     face:faceHtml,
     closeCircuitPicker: closeCircuitPicker,
+    operateToolPicker: operateToolPicker,
     chestIsOpen: function () { return !!chestOpen; },
     chestKey:function(){return chestOpen;},
     chestSlots:FACTORY_STATE.chestSlots,

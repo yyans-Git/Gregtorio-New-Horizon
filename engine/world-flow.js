@@ -18,17 +18,16 @@
  root.FEATURE_UNLOCKS={rules:unlockRules,register:function(id,r){unlockRules[id]=r;},isOpen:function(S,id){var r=unlockRules[id];if(!r)return true;var done=function(q){return !!(S.qever&&S.qever[q]);};return r.mode==='any'?r.quests.some(done):r.quests.every(done);}};
  var C=CONTENT,oldGroup=WORLD_SCENES.groupOf,oldNames=WORLD_SCENES.names;
  oldNames.pasture='草原';oldNames.wilds='荒野冒险';oldNames.smallOres='零散小矿';oldNames.meadow='花丛';oldNames.adventure='Boss战';
- ACTIVITIES.definitions.find_liquid_oil.check=function(S){return PUMPS.ensure(S).fields.filter(function(f){return f.type==='oil';}).length<OIL_LIMIT?{ok:true}:{ok:false,code:'LIMIT'};};
  Object.keys(ACTIVITIES.definitions).forEach(function(id){var d=ACTIVITIES.definitions[id];if(id==='gather_wool')d.name='收集羊毛';if(id==='hunt_cattle')d.name='收集皮革';if(id==='gather_feathers')d.name='收集羽毛';if(id==='gather_eggs')d.name='寻找鸡蛋';if(d.weightedDrops)d.veinSource=true;if(/gather_(poppies|dandelions|white_tulips|goldenrod|glowflower)/.test(id))d.worldAdvanced=false;});
  WORLD_SCENES.groupOf=function(d){if(d.veinSource)return'veinSources';if(d.id==='dig_dirt')return'forest';if(d.id==='gather_glowflower')return'meadow';if(d.gravelOre)return'smallOres';return oldGroup(d);};
  function add(d){d.effortTimeIsIdleDesign=true;GD.sources.push(d);ACTIVITIES.register(d);}
  [['aluminium','铝','TConstruct:GravelOre@4'],['zinc','锌','dreamcraft:ZincGravelOre@0']].forEach(function(v){if(C.item(v[2]))add({id:'gather_gravel_ore_'+v[0],name:'挖掘'+v[1]+'矿砂砾',dim:'overworld',time:GD.looseOreSearchSeconds,timing:'search',gravelOre:true,conditions:{tool:'shovel'},toolTypes:['shovel'],out:[[v[2],1]]});});
 
- const VEIN_LIMIT=32,OIL_LIMIT=16;
+ const VEIN_LIMIT=32;
  const villageSupplies=[
   ['harvestcraft:peanutItem@0',200,4,12],
-  ['minecraft:brick_block@0',200,1,8],
-  ['minecraft:hardened_clay@0',125,1,8]
+  ['minecraft:brick_block@0',250,1,8],
+  ['minecraft:hardened_clay@0',175,1,8]
  ];
  const smelteryAmounts={'TConstruct:Smeltery@2':[4,12],'TConstruct:SearedBlock@1':[1,3]};
  const villageCasts=[
@@ -96,11 +95,15 @@
  }
  var retiredSources=new Set([
   'find_liquid_river','find_liquid_lava','tc_find_node','adventure_find_end_wilds','hunt_slimes',
-  'village_search','village_forage','village_plunder',
+  'village_search','village_forage','village_plunder','gather_carrots','gather_potatoes',
   'gather_gravel_ore_iron','gather_gravel_ore_gold','gather_gravel_ore_copper','gather_gravel_ore_tin'
  ]);
+ function retireGatherActions(S){
+  ACTION_QUEUE.removeWhere(S,a=>a?.type==='gather'&&retiredSources.has(a.src));
+ }
  function restore(S){
-  ACTION_QUEUE.removeWhere(S,function(a){return a.type==='explore'&&!DIMENSIONS.hasVeins(dimension(a))||a.type==='gather'&&retiredSources.has(a.src);});
+  retireGatherActions(S);
+  ACTION_QUEUE.removeWhere(S,a=>a.type==='explore'&&!DIMENSIONS.hasVeins(dimension(a)));
   ACTION_QUEUE.relink(S);
  }
  function migrate(S){
@@ -116,7 +119,7 @@
   restore(S);
  }
  function retireVillageDiscovery(S){if(S.mechanisms)delete S.mechanisms.villages;}
- root.WORLD_DISCOVERY={retireVillageDiscovery:retireVillageDiscovery,limit:VEIN_LIMIT,oilLimit:OIL_LIMIT,startSurvey:startSurvey,dimension:dimension,veins:veins,veinRoom:veinRoom,discoveryRoom:discoveryRoom,veinId:veinId,abandonVein:abandonVein,abandonVeins:abandonVeins,migrate:migrate,restore:restore};
+ root.WORLD_DISCOVERY={retireVillageDiscovery:retireVillageDiscovery,limit:VEIN_LIMIT,startSurvey:startSurvey,dimension:dimension,veins:veins,veinRoom:veinRoom,discoveryRoom:discoveryRoom,veinId:veinId,abandonVein:abandonVein,abandonVeins:abandonVeins,migrate:migrate,restore:restore,retireGatherActions:retireGatherActions};
 })(typeof window!=='undefined'?window:globalThis);
 
 STATE_SCHEMA.register("world-discovery",["act", "actionQueue", "actionSequence", "worldFlowVersion", "veinSequence", "veins"]);

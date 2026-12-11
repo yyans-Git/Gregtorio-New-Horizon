@@ -60,6 +60,14 @@
     target.name=label;
     return true;
   }
+  function remove(S,id) {
+    const store=ensure(S),index=store.fields.findIndex(entry=>entry.id===id);
+    if(index<0)return {ok:false,code:'PLOT',text:'田地已不存在'};
+    if(store.fields.length===1)return {ok:false,code:'LAST_FIELD',text:'需要保留一块田地'};
+    store.fields.splice(index,1);
+    if(store.activeId===id)store.activeId=store.fields[Math.min(index,store.fields.length-1)].id;
+    return {ok:true,text:'已删除田地'};
+  }
   function managedBy(S,uid) { return list(S).find(f=>f.managerUid===uid); }
   function bind(S,id,uid) {
     const target=get(S,id);
@@ -106,6 +114,18 @@
     }
     if(!ids.has(store.activeId))throw Error('当前田地不存在');
   }
+  function normalizeSubstrates(S, normalize) {
+    for (const farm of S.farm.fields) {
+      for (const plot of farm.plots) {
+        if (!plot) continue;
+        plot.soil = normalize(plot.soil);
+        plot.bottom = normalize(plot.bottom);
+      }
+    }
+    for (const machine of S.fx?.machines || []) {
+      if (machine.cropBottom) machine.cropBottom = normalize(machine.cropBottom);
+    }
+  }
   const steps=[function (S) {
     const farm=S.farm;
     const singleField=Array.isArray(farm?.plots)&&farm.plots.length===30&&
@@ -125,20 +145,12 @@
       if (machine.cropManager) delete machine.cropManager.weedEx;
     }
   },function (S) {
-    const original = CROP_GROWTH.substrate;
-    for (const farm of S.farm.fields) {
-      for (const plot of farm.plots) {
-        if (!plot) continue;
-        plot.soil = original(plot.soil);
-        plot.bottom = original(plot.bottom);
-      }
-    }
-    for (const machine of S.fx?.machines || []) {
-      if (machine.cropBottom) machine.cropBottom = original(machine.cropBottom);
-    }
+    normalizeSubstrates(S,CROP_GROWTH.substrate);
+  },function (S) {
+    normalizeSubstrates(S,key=>FARM_CLEANUP.retiredSubstrate(key)?CROP_GROWTH.substrate(key):key);
   }];
   SAVE_MIGRATIONS.register('cropsnh',{steps,validate});
   STATE_SCHEMA.register('farming',['farm']);
   root.FARM_FIELDS={cells,columns,rows,detail,get neighbors(){return neighbors;},setPlotPositions,
-    list,active,get,create,select,rename,defaultName,managedBy,bind};
+    list,active,get,create,select,rename,remove,defaultName,managedBy,bind};
 })(typeof window!=='undefined'?window:globalThis);

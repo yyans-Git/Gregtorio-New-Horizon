@@ -9,8 +9,6 @@
   {id:'gather_rubberwood',name:'橡胶林采伐',time:6,dim:'overworld',scene:'橡胶林',out:[['IC2:blockRubWood@0',1]]},
   {id:'gather_rubber_sapling',name:'寻找橡胶树苗',time:45,dim:'overworld',scene:'橡胶林',out:[['IC2:blockRubSapling@0',1]]},
   {id:'gather_wool',name:'草原寻羊',time:20,dim:'overworld',scene:'草原',out:[['minecraft:wool@0',1]]},
-  {id:'gather_carrots',name:'村庄收集胡萝卜',time:20,dim:'overworld',scene:'村庄农田',out:[['minecraft:carrot@0',1]]},
-  {id:'gather_potatoes',name:'村庄收集马铃薯',time:20,dim:'overworld',scene:'村庄农田',out:[['minecraft:potato@0',1]]},
   {id:'forage_cotton_seed',name:'草原寻找棉花种子',time:30,dim:'overworld',scene:'草原',out:[['Natura:barley.seed@1',1]],provenance:'Natura 2.8.9 NContent + Natura.cfg: grass seed enabled; search time is an idle rule'},
   {id:'hunt_spiders',name:'寻找蜘蛛',time:20,dim:'overworld',scene:'洞穴',out:[['minecraft:string@0',1]]},
   {id:'hunt_skeletons',name:'搜寻骷髅',time:20,dim:'overworld',scene:'洞穴',out:[['minecraft:bone@0',1]]},

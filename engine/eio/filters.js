@@ -11,10 +11,10 @@
   var found=c.samples.filter(Boolean).some(function(sample){return identity(sample)===identity(item);});return c.whitelist?found:!found;
  }
  function fluidPass(c,fluid){var list=(c.samples||[]).filter(Boolean);if(!list.length)return true;var found=list.includes(CONTENT.canonicalFluid(fluid));return c.whitelist===false?!found:found;}
- function setSample(S,ref,index,held){var p=EIO_STATE.get(S,ref.blueprintId,ref.kind,ref.cell),f=p&&p.faces[ref.side];if(!f)return{ok:false,code:'INTERFACE'};
+ function setSample(S,ref,index,held,fluid){var p=EIO_STATE.get(S,ref.blueprintId,ref.kind,ref.cell),f=p&&p.faces[ref.side];if(!f)return{ok:false,code:'INTERFACE'};
   var data,limit;if(ref.kind==='eioItem'){var st=f.filters[ref.flow==='insert'?0:1];data=config(st);if(!data)return{ok:false,code:'FILTER'};limit=EIO_CONTENT.filter(st.k).slots;}else{data=f[ref.flow];limit=5;}
   if(!Number.isInteger(index)||index<0||index>=limit)return{ok:false,code:'SLOT'};
-  var value=null;if(held){if(ref.kind==='eioItem'){value=TX.clone(held);value.n=1;}else{var pair=GD.containerRegistry.find(function(c){return c.filled===CONTENT.canonicalKey(held.k)&&c.amount>0;});if(!pair)return{ok:false,code:'FLUID_CONTAINER'};value=pair.fluid;}}
+  var value=null;if(held){if(ref.kind==='eioItem'){value=TX.clone(held);value.n=1;}else{var pair=GD.containerRegistry.find(function(c){return c.filled===CONTENT.canonicalKey(held.k)&&c.amount>0;});if(!fluid&&!pair)return{ok:false,code:'FLUID_CONTAINER'};value=fluid||pair.fluid;}}
   data.samples[index]=value;return{ok:true};
  }
  function configure(S,ref,values){var p=EIO_STATE.get(S,ref.blueprintId,ref.kind,ref.cell),f=p&&p.faces[ref.side];if(!f)return{ok:false,code:'INTERFACE'};

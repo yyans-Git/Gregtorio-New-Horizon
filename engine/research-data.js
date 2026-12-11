@@ -28,7 +28,11 @@
  profile.materialKey=function(m,c){return c.dx===0||c.dx===4?casing2:c.dy===0?casing0:casing1;};profile.casingKeys=function(){return[casing0,casing1];};
  profile.portBacking=function(m,s){return s.type==='energy'?casing0:casing1;};
  profile.allowedFace=function(m,f,s){return s.type==='energy'||s.type==='data'||s.type==='dataOut';};
- profile.limits=function(m,list){return list.filter(function(p){return MULTIBLOCKS.spec(p.k).type==='energy';}).length<=7&&list.filter(function(p){return MULTIBLOCKS.spec(p.k).type!=='energy';}).length<=15;};
+ profile.limits=function(m,list,plan,issues){
+  var energy=list.filter(function(p){return MULTIBLOCKS.spec(p.k)?.type==='energy';}).length;
+  var power=STRUCTURE_CORE.maximum(issues,'能源仓',energy,7),other=STRUCTURE_CORE.maximum(issues,'其他仓室',list.length-energy,15);
+  return power&&other;
+ };
  profile.portRequirements={data:{min:1,label:'数据访问仓或装配线数据库接口'},dataOut:1};
  function queued(S){var queue=pending.get(S);if(!queue){queue=new Map();pending.set(S,queue);(S.fx.machines||[]).forEach(function(m){var outputs=MULTIBLOCKS.ports(m).filter(function(p){return MULTIBLOCKS.spec(p.k).dataEmitter&&Array.isArray(p.dataPacket);});if(outputs.length)queue.set(m.uid,{machine:m,outputs:outputs});});}return queue;}
  function transport(S,tick){var queue=queued(S);if(tick%20!==4||!queue.size)return false;queue.forEach(function(entry){var m=entry.machine;if(ENTITIES.get(S,m.uid)!==m||!ENTITIES.active(m))return;entry.outputs.filter(function(p){return MULTIBLOCKS.byUid(m,p.uid)===p&&MULTIBLOCKS.spec(p.k).dataEmitter;}).forEach(function(p){var channel=p.dataChannel||0;publish(S,p.uid,channel,p.dataPacket||[],function(){return ENTITIES.get(S,m.uid)===m&&ENTITIES.active(m)&&MULTIBLOCKS.byUid(m,p.uid)===p&&(p.dataChannel||0)===channel;});delete p.dataPacket;});});queue.clear();return true;}

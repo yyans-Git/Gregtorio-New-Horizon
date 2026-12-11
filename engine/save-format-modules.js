@@ -8,6 +8,7 @@
  M.register('factory-fields',{steps:[FACTORY_STATE.migrate]});
  M.register('runtime',{steps:[ENGINE.migrateFields]});
  M.register('outlet-facing',{steps:[ENGINE.migrateOutletFaces]});
+ M.register('basic-pump-pickup',{steps:[function(S){ENTITIES.resetLegacyMachinePacks(S,PUMPS.basicKey);}]});
  M.register('packed-entities',{steps:[ENTITIES.migratePickup]});
  M.register('space',{steps:[SPACE_FACILITIES.migrate,SPACE_FACILITIES.migrateNasaRecipe]});
  M.register('smeltery',{steps:[SMELTERY.migrate,SMELTERY.migrateInputSlots]});
@@ -46,5 +47,7 @@
  M.register('factory-layout',{steps:[FACTORY_LAYOUT.migrateWorkshop],restore:FACTORY_LAYOUT.restore});
  M.register('quest-rewards',{steps:[],restore:QUEST_REWARDS.restore});
  M.register('task-currencies',{steps:[TASK_CURRENCIES.retireLegacyItems],restore:TASK_CURRENCIES.restore});
+ M.register('surface-oil',{steps:[function(S){WORLD_SITES.retireOil(S);}]});
  M.register('task-shop',{steps:[],restore:TASK_SHOP.restore});
+ M.register('machine-tool-selection',{steps:[MACHINE_STORAGE.migrateSelection]});
 })(typeof window!=='undefined'?window:globalThis);

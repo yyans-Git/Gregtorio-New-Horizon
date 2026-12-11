@@ -1,9 +1,10 @@
 (function(root){
  'use strict';
- const fields=Object.freeze({get_water:'riverWater',get_lava:'caveLava'});
+ const fields=Object.freeze({get_water:'riverWater',get_lava:'caveLava',get_nether_lava:'netherLava'});
  const sources=Object.freeze(Object.keys(fields));
  const slotKinds=['input','output'];
  const supports=id=>Object.hasOwn(fields,id);
+ const canUse=(S,id)=>supports(id)&&TRAVEL.can(S,ACTIVITIES.definitions[id].dim);
  const storage=(S,id)=>supports(id)?S[fields[id]]:undefined;
  const ref=(id,kind)=>supports(id)?{type:fields[id],kind}:null;
  let registry, containers;
@@ -29,7 +30,7 @@
  function pending(S,id){return (S.actionQueue||[]).find(a=>a.src===id&&owns(a));}
  function resume(S,id){
   const input=storage(S,id)?.input;
-  if(!accepts(id,input)||pending(S,id))return false;
+  if(!canUse(S,id)||!accepts(id,input)||pending(S,id))return false;
   ACTION_QUEUE.enqueue(S,{type:'gather',src:id,[fields[id]]:true,target:input.n,done:0,prog:0});
   return true;
  }
@@ -46,6 +47,7 @@
   }
  }
  function step(S,action,dt,period){
+  if(!canUse(S,action.src)){action.blocked='DIMENSION';return;}
   const slots=storage(S,action.src);
   const key=slots?.input&&filledKey(action.src,slots.input.k);
   if(!key){action.complete=true;return;}
@@ -70,7 +72,7 @@
      const slots=S[field]||(S[field]={input:null,output:null});
      if(r.kind==='input')setInput(S,id,slots,value);else slots.output=value;
     },
-    accepts:stack=>r.kind==='input'&&accepts(id,stack)
+    accepts:stack=>r.kind==='input'&&canUse(S,id)&&accepts(id,stack)
    };
   });
  }
@@ -79,5 +81,5 @@
   const slots=storage(S,id);
   return slots?[ITEM_STORES.view('world:'+fields[id],slots,slotKinds.map(kind=>slots[kind]),{recover:false})]:[];
  }));
- root.WORLD_FLUID_GATHER={sources,supports,storage,ref,emptyKeys,isFilled,owns,pending,resume,step,accepts};
+ root.WORLD_FLUID_GATHER={sources,supports,canUse,storage,ref,emptyKeys,isFilled,owns,pending,resume,step,accepts};
 })(typeof window!=='undefined'?window:globalThis);

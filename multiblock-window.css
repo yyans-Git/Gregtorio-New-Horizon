@@ -56,12 +56,6 @@
 .four-zone-machine .mb-port-guide {margin:0;font-size:var(--ui-font-support);line-height:1.2}
 .four-zone-machine [data-mb-mode-guide]>.mb-port-guide {block-size:2.4em;overflow-wrap:anywhere}
 .four-zone-machine [data-mb-mode-guide]>.mb-port-guide[hidden] {display:block!important;visibility:hidden}
-.four-zone-machine .mb-issues {padding:0;gap:2px 4px}
-.four-zone-machine .mb-issues.mb-live-issues {display:flex;min-block-size:24px;align-content:start}
-.four-zone-machine .mb-issues li {padding:1px 4px;font-size:var(--ui-font-support)}
-.four-zone-machine [data-mb-mode-structure]>.mb-issues {
- block-size:44px;align-content:start;overflow-y:auto;scrollbar-width:thin;
-}
 .four-zone-machine .mb-interface {
  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr);align-items:stretch;gap:6px;
  padding:0;height:219px;

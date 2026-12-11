@@ -20,7 +20,6 @@
  function mapLink(S,id){
   switch(id){
    case 'veins': return DIMENSIONS.hasVeins(S.ui.dim)?actionLink(id,'寻找矿脉','minecraft:iron_ore@0','data-discovery="veins"'):'';
-   case 'oil': return actionLink(id,'油泉','gregtech:gt.blockmachines@1140','data-discovery="oil"');
    case 'hammer': return actionLink(id,'手锤砸矿','gregtech:gt.metatool.01@12','data-wp-open="hammer"');
    case 'slime': return discoveryLink(id,'slime_island_search');
    case 'end':
@@ -64,7 +63,11 @@
  function render(S){
   renderDimTabs();
   const canOpen=DIMENSIONS.open(S,S.ui.dim);
-  const map=WORLD_MAP_UI.render(S,canOpen,()=>{
+  const map=WORLD_MAP_UI.render(S,canOpen,region=>{
+   if(S.ui.dim==='overworld'&&region==='oil'){
+    WORLD_MAP_UI.clearSelection();
+    popup('原油','<p>抽取原油，请制作油气流体钻机放置于工厂画布中。</p>');
+   }
    if(S.ui.pick&&!S.ui.pick.popup)S.ui.pick=null;
    renderSlot();
   });
@@ -122,25 +125,18 @@
   if(id==='slime_island_search'){openPicker('gather',id,ACTIVITIES.definitions[id].name);return;}
   if(id==='ruins'){popup('寻找遗迹','<p class="dim">遗迹探索与 LootGames 小游戏尚未开放。</p>');return;}
   if(id.startsWith('travel:')){var target=id.slice(7),d=TRAVEL.definitions[target];if(!d||TRAVEL.can(S,target))return;popup(target==='end'?'激活末地门':'开通'+d.name,'<div class="travel-popup-host"></div>');TRAVEL_UI.render(document.querySelector('.travel-popup-host'),S,save,target);return;}
-  if(id==='oil'){popup('油泉',WORLD_SITES_UI.listHtml(S));return;}
   var d=ACTIVITIES.definitions[id];if(d){var detail=id==='locate_stronghold'?'<p>需要持有末影之眼。</p>':'';popup(d.name,(d.outputDescription?'<p class="dim">'+esc(d.outputDescription)+'</p>':'')+detail+button('安排寻找','data-discovery-search="'+id+'"'));}
  }
- function oilField(S,id){var f=PUMPS.field(S,id);if(!f)return;discoveryOpen='field:'+id;
-  popup(f.name,'<div class="site-setup" data-ui-key="oil-site"></div>');var host=document.querySelector('#popup .site-setup');WORLD_SITES_UI.mount(host,S,id,save);
- }
  function nasa(S){SPACE_UI.openNasa();}
- if(typeof document.addEventListener==='function'){document.addEventListener('click',function(e){if(e.target.closest('.world-discovery [data-psrc]'))closePopup();var t=e.target.closest('[data-discovery],[data-discovery-search],[data-oil-field],[data-oil-abandon],[data-site-install],[data-site-remove],[data-world-device],[data-craft-more],[data-nasa-open],[data-nasa-make]');if(!t)return;e.stopImmediatePropagation();var d=t.dataset;
+ if(typeof document.addEventListener==='function'){document.addEventListener('click',function(e){if(e.target.closest('.world-discovery [data-psrc]'))closePopup();var t=e.target.closest('[data-discovery],[data-discovery-search],[data-world-device],[data-craft-more],[data-nasa-open],[data-nasa-make]');if(!t)return;e.stopImmediatePropagation();var d=t.dataset;
   if(d.nasaOpen){nasa(S);return;}
   if(d.nasaMake){var recipe=GD.craft.find(r=>r.id===d.nasaMake&&r.station==='nasa');if(recipe){make(recipe,1);markInv();save();nasa(S);}return;}
   if(d.discovery){discovery(S,d.discovery);markDynamic();return;}
   if(d.discoverySearch){var id=d.discoverySearch;closePopup();openPicker('gather',id,ACTIVITIES.definitions[id].name);renderDyn();return;}
-  if(d.oilAbandon){var r=WORLD_SITES.abandon(S,d.oilAbandon);toastAt(null,r.ok?'油泉已放弃':'先拆除设备并解除泵的绑定');discovery(S,'oil');save();return;}
-  if(d.oilField){oilField(S,d.oilField);return;}
-  if(d.siteInstall||d.siteRemove){var r=d.siteInstall?WORLD_SITES.install(S,d.siteId,d.siteInstall,d.siteKey):WORLD_SITES.remove(S,d.siteId,d.siteRemove);transferTip(r,d.siteInstall?'安装':'拆除');markInv();oilField(S,d.siteId);save();return;}
   if(d.worldDevice){FACTORY.openDetail(d.worldDevice,S.fx,S,save);return;}
 
   if(d.craftMore){S.ui.recipePage=(S.ui.recipePage||1)+1;renderDetail();return;}
  });
  }
- root.WORLD_UI={dismissDiscovery:function(){discoveryOpen=null;},nasa:nasa,render:render,discovery:discovery,oilField:oilField,refresh:function(S){if(discoveryOpen&&document.querySelector('#popup:not([hidden]) .world-discovery')){if(discoveryOpen.startsWith('field:'))oilField(S,discoveryOpen.slice(6));else discovery(S,discoveryOpen);}}};
+ root.WORLD_UI={dismissDiscovery:function(){discoveryOpen=null;},nasa:nasa,render:render,discovery:discovery,refresh:function(S){if(discoveryOpen&&document.querySelector('#popup:not([hidden]) .world-discovery')){discovery(S,discoveryOpen);}}};
 })(typeof window!=='undefined'?window:globalThis);

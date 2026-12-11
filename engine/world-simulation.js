@@ -22,7 +22,7 @@
  function remainingCycles(a,total,period){
   return Math.max(0,((total||0)-(a.done||0))*period-Math.min(a.prog||0,period));
  }
- function surveyPeriod(S){return GAME_TIME.seconds(S,60);}
+ function surveyPeriod(S){return GAME_TIME.seconds(S,10);}
  function washPeriod(S){return GAME_TIME.seconds(S,RIVER_WASH.ticksPerItem/20);}
  function actionSeconds(S,action){
   if(action.repeat)return Infinity;
@@ -72,7 +72,7 @@
   else if(MINING.finished(a))ACTION_QUEUE.finish(S);
  },MINING.estimateSeconds);
  function step(S,tick,dt){
-  FARMING.tick(S,tick);WORLD_SITES.tick(S,tick);THAUMCRAFT.tick(S);ENVIRONMENT.advance(S,GAME_TIME.environmentSeconds(S,dt));
+  FARMING.tick(S,tick);THAUMCRAFT.tick(S);ENVIRONMENT.advance(S,GAME_TIME.environmentSeconds(S,dt));
   var furnaceChanged=false,warehouseChanged=false;S.furs.forEach(function(f){var input=f.input&&f.input.n,fuel=f.fuel&&f.fuel.n,out=f.out&&f.out.n,burn=f.burnTicks>0;var stored=FURNACES.tickWorld(f,S,tick%20===0);if(stored)warehouseChanged=true;if(stored||input!==(f.input&&f.input.n)||fuel!==(f.fuel&&f.fuel.n)||out!==(f.out&&f.out.n)||burn!==(f.burnTicks>0))furnaceChanged=true;});
   if(warehouseChanged)SIMULATION.emit(S,{type:'warehouse-updated'});
   ACTION_QUEUE.ensure(S);var a=S.act;if(!a)return furnaceChanged;

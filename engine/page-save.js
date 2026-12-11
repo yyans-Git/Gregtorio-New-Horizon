@@ -1,6 +1,7 @@
 /* Player inventory and page fields own their legacy representations. */
 (function(root){
  'use strict';
+ var inventorySlots=74;
  var zoomPolicy=Object.freeze({min:70,max:250,default:100});
  function migrate(S,metadata){
   if(!Array.isArray((metadata||S).actionQueue))S.actionQueue=S.act?[S.act]:[];
@@ -16,7 +17,7 @@
   }
  }
  function restore(S){
-  if(!Array.isArray(S.inv))throw Error('存档缺少物品栏');while(S.inv.length<46)S.inv.push(null);
+  if(!Array.isArray(S.inv))throw Error('存档缺少物品栏');while(S.inv.length<inventorySlots)S.inv.push(null);
   if(!S.tools)S.tools={};
   if(!Array.isArray(S.chests))S.chests=[];
   S.chests.forEach(function(c){if(!Array.isArray(c.slots))throw Error('箱子槽位格式无效');while(c.slots.length<27)c.slots.push(null);if(!c.name)c.name='箱子';;});
@@ -31,5 +32,5 @@
   var f=S.qfold||{};S.qfold={closed:!!f.closed,open:f.open===null||typeof f.open==='string'?f.open:undefined};
   DROPPED_ITEMS.normalize(S);MANUAL_WORKBENCH.ensure(S);ITEM_CURSOR.normalize(S);TRASH.normalize(S);
  }
- root.PAGE_SAVE={zoomPolicy:zoomPolicy,migrate:migrate,restore:restore};
+ root.PAGE_SAVE={inventorySlots:inventorySlots,zoomPolicy:zoomPolicy,migrate:migrate,restore:restore};
 })(typeof window!=='undefined'?window:globalThis);

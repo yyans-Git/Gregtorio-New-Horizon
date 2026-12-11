@@ -10,10 +10,11 @@
  var codes={STARTUP_POWER:'waiting',ME_DISCONNECTED:'disconnected',ME_CONTROLLER_CONFLICT:'networkConflict',CULTURE:'culture',RADIATION:'radiation',CATALYST:'catalyst',CAPABILITY:'capability',NEUTRON_BEAM:'waiting',NO_WATER:'water',DISABLED:'off',RUNNING:'running',GENERATING:'generating',BOILING:'boiling',HEATING:'heating',WARMING:'warming',CLEANING:'cleaning',ENERGY:'power',STEAM:'steam',ITEM_OUTPUT:'blocked',FLUID_OUTPUT:'blocked',EMPTY_OUTPUT:'blocked',COMPLETED_OUTPUT_BLOCKED:'blocked',AMPERAGE:'power',VOLTAGE:'voltage',OVERVOLTAGE:'overvoltage',HEAT:'temperature',CRUCIBLE_HEAT:'temperature',CLEANROOM:'cleanroom',STRUCTURE:'structure',FUEL:'fuel',ENERGY_FULL:'energyFull',NO_WATER_HOT:'water',THERMAL_SHOCK:'repair',COLLECTING_WATER:'collecting',PRODUCING_WATER:'producingWater',PUMPING:'pumping',PUMPED:'pumping',DEPLETED:'depleted',SOURCE:'source',MINING_PIPE:'miningPipe',SITE_SETUP:'setup',INSTALL_IN_SMELTERY:'setup',GENERATING_MANA:'mana',RESOURCE_LINK:'binding',ENVIRONMENT:'environment',WILTED:'wilted',RESOURCE:'resource',RESOURCE_FULL:'resourceFull',REAGENT:'reagent',DISSOLVING:'dissolving',ROCKET_FUEL_LOADING:'loading',TOOL_REPAIR:'toolRepair',UNKNOWN_MACHINE:'error',UNSUPPORTED_BEHAVIOR:'error'};
  function make(id,m,detail){var row=states[id]||states.waiting;return{key:id,label:row[0],tone:row[1],glyph:row[2],detail:detail||(m.status&&m.status.text)||row[0]};}
  function read(m){
-  var d=root.STRUCTURES?STRUCTURES.instance(m):DEFS.of(m.k),s=m.status||{},code=s.code;
+  var d=root.STRUCTURES?STRUCTURES.instance(m):DEFS.of(m.k),s=MACHINE_CONTROL.displayStatus(m,d)||{},code=s.code;
   if(!d)return make('error',m,'缺少设备定义');
   if(MACHINE_CONTROL.controlled(d)){
-   if(m.workStopped&&m.workStopReason&&codes[m.workStopReason.code])return make(codes[m.workStopReason.code],m,m.workStopReason.text);
+   var reason=MACHINE_CONTROL.stopReason(m,d);
+   if(m.workStopped&&reason&&codes[reason.code])return make(codes[reason.code],m,reason.text);
    if(m.workStopped||!MACHINE_CONTROL.allowed(m,d)&&!m.job)return make('off',m,'关机');
   }else if(code==='DISABLED')code=null;
   if(d.requiresStructure&&!(m.structure&&m.structure.formed))return make('structure',m,m.structure?.errors?.[0]||'结构未完成');

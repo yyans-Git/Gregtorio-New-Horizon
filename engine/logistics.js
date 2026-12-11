@@ -29,7 +29,7 @@
  function powerSide(m,d,output){if(output&&root.MULTIBLOCK_POWER&&m.structure&&m.structure.ports&&MULTIBLOCK_POWER.dynamos(m).length)return MULTIBLOCK_POWER.outputSide(m,d);var definition=DEFS.of(m.k);if(definition&&definition.energyRelay)return output?d===(m.outFace==null?1:m.outFace):d!==(m.outFace==null?1:m.outFace);if(output&&definition&&definition.generator&&!definition.multiblock&&!m._port&&!m._powerRelay)return d===(m.outFace==null?1:m.outFace);return m._powerRelay?d===(output?m._powerOut:m._powerIn):!m._port||m._side===d;}
  function touching(m,components,f,idx,output){var out=new Set();for(var d=0;d<4;d++){if(!powerSide(m,d,output))continue;var k=key(m.x+DIR[d][0],m.y+DIR[d][1]),id=components.get(k);if(id!=null&&linked(f,'wire',k,(d+2)%4,idx))out.add(id);}return out;}
  var powerSampleTicks=20;
- function Network(content,definitions,pipeDefinitions){this.content=content;this.definitions=definitions;this.pipes=pipeDefinitions||{};this.powerSamples=new WeakMap();}
+ function Network(content,definitions,pipeDefinitions){this.content=content;this.definitions=definitions;this.pipes=pipeDefinitions||{};Object.values(this.pipes).forEach(function(d){if(d.kind==='wire')d.loss=0;});this.powerSamples=new WeakMap();}
  function recordPowerInput(network,m,tick,voltage,amps){
   var owner=m._owner||m,windowId=Math.floor((tick-1)/powerSampleTicks),sample=network.powerSamples.get(owner);
   if(!sample||sample.windowId!==windowId){
@@ -72,7 +72,7 @@
   while(queue.a.length){
    var n=queue.pop();
    if(seen[n.k])continue;seen[n.k]=1;
-   var p=f.item[n.k];if(!p||!this.allowed(p,item.k,false))continue;
+   var p=f.item[n.k];if(!p)continue;
    var d=this.def(p,'item'),b=budgets[n.k];
    if(!b||b.remaining<=0)continue;
    var path=n.path.concat(n.k),cost=n.cost+d.cost;
@@ -168,7 +168,7 @@
   var available={};sources.forEach(function(e){available[e.id]=e.storage.available;});
   function receiving(b,fluid,side,source){
    if(b&&b.parts){var seen=new Set(),room=0;b.parts.forEach(function(p){if(seen.has(p.storage))return;seen.add(p.storage);var r=receiving(p,fluid,side,source);if(r)room+=r.room;});return{room:room};}
-   if(!b||!self.allowed(b.object,fluid,true))return null;
+   if(!b||(b.kind!=='pipe'&&!self.allowed(b.object,fluid,true)))return null;
    if(b.kind==='pipe'&&side!=null&&!pipeAllows(b.object,side,'fluid','import'))return null;
    if(b.kind==='pipe'){var problem=self.canCarry(self.def(b.object,'fluid'),fluid);if(problem){if(!b.object.blockedFluids)b.object.blockedFluids={};b.object.blockedFluids[fluid]=problem;return null;}if(b.object.blockedFluids)delete b.object.blockedFluids[fluid];}
    if(b.accepts&&!b.accepts(fluid))return null;if(b.receiveFrom)return{room:b.inputRoom(fluid,source),direct:true};if(b.inputPlan)return{room:b.inputRoom(fluid),custom:true};

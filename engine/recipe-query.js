@@ -36,7 +36,11 @@
  function add(table,key,ref){var a=table.get(key);if(!a)table.set(key,a=[]);a.push(ref);}
  function itemKey(k){return 'item:'+CONTENT.canonicalKey(k);}
  function itemInputs(keys){var result=new Set();keys.forEach(function(k){result.add(itemKey(k));(CONTENT.ingredientAlternatives[CONTENT.canonicalKey(k)]||[]).forEach(function(a){result.add(itemKey(a));});});return result;}
- function custom(r){if(!RECIPE_INTEGRITY.machineVisible(r.map))return;var ref={kind:'custom',id:r.id,map:r.map,group:r.map};
+ function custom(r){
+  if(!RECIPE_INTEGRITY.machineVisible(r.map))return;
+  // Old stock remains recyclable, but its retired inputs stay out of the JEI index.
+  if(r.map==='gt.recipe.recycler'&&r.in.some(function(p){return !CONTENT_SCOPE.allowed(p.k);}))return;
+  var ref={kind:'custom',id:r.id,map:r.map,group:r.map,usagePriority:r.usagePriority||0};
   itemInputs(r.in.concat(r.req).flatMap(function(p){return p.alternatives||p.k&&[p.k]||[];})).forEach(function(k){add(input,k,ref);});
   new Set(r.out.map(function(p){return itemKey(p.k);})).forEach(function(k){add(output,k,ref);});
   new Set(r.fin.map(function(p){return p.f;})).forEach(function(f){add(input,'fluid:'+f,ref);});
@@ -104,6 +108,8 @@
     if(allowed(rows[i],key,mode,target))matched.push(rows[i]);
     if((i&31)===31&&performance.now()>deadline){await yieldIndex();deadline=performance.now()+4;}
    }
+   if(mode==='uses'&&matched.some(row=>row.usagePriority))
+    matched.sort((a,b)=>(b.usagePriority||0)-(a.usagePriority||0));
    return matched;
   },resolve:resolve
  });

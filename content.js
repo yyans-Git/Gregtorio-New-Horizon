@@ -123,12 +123,40 @@
   Registry.prototype.maxStack = function (key) {
   if (window.GD && GD.isStackableDurable && GD.isStackableDurable(this.canonicalKey(key))) return 64;
     key=this.canonicalKey(key);
-    return this.items[key]?.maxStack || (typeof key==='string'&&key.includes('~')?this.item(key)?.maxStack:0) || 64;
+    var limit=this.items[key]?.maxStack || (typeof key==='string'&&key.includes('~')?this.item(key)?.maxStack:0) || 64;
+    return limit===1&&root.FLUID_CONTAINER_ITEMS?.canStack(key)?16:limit;
   };
   Registry.prototype.tag = function (key) {
     key=this.canonicalKey(key);
     var i = this.itemIndices[key];
     return i == null ? null : this.data.equivalences[String(i)] || null;
+  };
+  Registry.prototype.preferIron = function(rows, ingredients) {
+    if (rows.length < 2) return rows;
+    var groups = new Map();
+    rows.forEach((row, index) => {
+      var wrought = 0, hasIronForm = false;
+      var shape = ingredients(row).map(key => {
+        var tag = this.tag(key);
+        var match = tag && /^(.+?)(WroughtIron|Iron)$/.exec(tag);
+        if (!match) return ['key',key];
+        hasIronForm = true;
+        if (match[2] === 'WroughtIron') wrought++;
+        return ['iron',match[1]];
+      });
+      if (!hasIronForm) return;
+      var signature = JSON.stringify(shape);
+      if (!groups.has(signature)) groups.set(signature, []);
+      groups.get(signature).push({ row, index, wrought });
+    });
+    var ordered = rows;
+    for (var group of groups.values()) {
+      if (!group.some((entry, i) => i && entry.wrought < group[i-1].wrought)) continue;
+      if (ordered === rows) ordered = rows.slice();
+      var preferred = group.slice().sort((a,b) => a.wrought - b.wrought);
+      group.forEach(({index}, i) => { ordered[index] = preferred[i].row; });
+    }
+    return ordered;
   };
   Registry.prototype.wildcardContains = function (id, key) {
     var members=this.wildcardMembers.get(id);

@@ -65,7 +65,7 @@
       );
     },
     defaultPorts: [51, 71, 81], maintenance: true, muffler: false,
-    limits: (m, ports, plan) => plan.fixed[0].n >= officialTiers[version(m) - 1],
+    limits: (m, ports, plan, issues) => STRUCTURE_CORE.reserve(issues,'外壳位',plan.fixed[0].n,officialTiers[version(m) - 1]),
     definition: { startEnergy: 0, inputIsolationFixed: true, autoFluids: false },
     portRequirements: { fluidIn: 1 },
     capability(m, c) {

@@ -7,7 +7,7 @@
   ArchitectureCraft:'建筑造型',littletiles:'微型建筑装饰',malisisdoors:'装饰门',modernmarkings:'建筑标记',catwalks:'建筑走道',FloodLights:'建筑照明'
  };
  var retainedMods=['appliedenergistics2','ae2fc','ae2stuff','ae2wct','neenergistics','ae2thing','thaumicenergistics','betterp2p','programmablehatches'];
- var retiredItems=new Set(['DraconicEvolution:energyInfuser@0']);
+ var retiredItems=new Set(['DraconicEvolution:energyInfuser@0','ThaumicTinkerer:darkQuartz@1']);
  var retiredCatalog=GD.contentData.catalogRetirement||{items:[],recipes:[]};
  var catalogRetirement={items:new Set(retiredCatalog.items),recipes:new Set(retiredCatalog.recipes)};
  var fertilizer=root.FERTILIZER_CONTENT;
@@ -20,6 +20,9 @@
  function reason(k){
   k=CONTENT.canonicalKey(k);if(Object.prototype.hasOwnProperty.call(reasons,k))return reasons[k];
   var item=CONTENT.item(k),id=item?item.id:String(k).split('@')[0],ns=id.split(':')[0],name=id.slice(ns.length+1),meta=item?item.meta:Number(String(k).split('@')[1]),why=omitted[ns]||null;
+  if(!why&&WOOD_CLEANUP.items.has(k))why='已移除的木材变种';
+  if(!why&&FARM_CLEANUP.retired(k))why='已移除的作物支线或染色建材';
+  if(!why&&CATALOG_VARIANT_CLEANUP.retired(k))why='已移除的装饰染色或旧 IC2 外壳';
   if(!why&&retiredItems.has(k))why='未采用的设备';
   if(!why&&catalogRetirement.items.has(k))why='已移除的物品变种';
   if(!why&&TASK_CURRENCY_DATA.legacyKeys.has(k))why='任务货币';
@@ -88,7 +91,24 @@
   if(r.input&&!ingredientAllowed(r.input))return false;
   return Object.values(r.conditions&&r.conditions.attachment||{}).every(ingredientAllowed);
  }
+ // Custom recipes are already registered here. Keep their IDs and replace retired input alternatives.
+ CONTENT.customRecipes.forEach(function(recipe){
+  [].concat(recipe.in,recipe.req).forEach(function(input){
+   if(!input.alternatives||!input.alternatives.some(function(k){return GD.retiredStandaloneTools.has(k);}))return;
+   var options=input.alternatives.filter(function(k){return !GD.retiredStandaloneTools.has(k);});
+   if(!options.length)return;
+   if(GD.retiredStandaloneTools.has(input.k))input.k=options[0];
+   input.alternatives=options;
+  });
+ });
+ // Native workbench output metadata is the playable identity of each IC2 vent.
+ var vents=GD.craft.map(r=>r.out).filter(k=>/^IC2:reactorVent(?:Core|Diamond|Gold)?@1$/.test(k));
+ vents.forEach(function(k){
+  var hidden=CONTENT.data.catalogReview?.hidden;
+  if(hidden){delete hidden[k];hidden[k.replace(/@1$/,'@0')]=true;}
+ });
  var prior=GD.craft.length,priorCatalog=GD.catalog.length,priorFurnace=GD.furnace.length;
+ GD.catalog=Array.from(new Set(GD.catalog.filter(k=>!vents.includes(k.replace(/@0$/,'@1'))).concat(vents)));
  GD.craft=GD.craft.filter(recipeAllowed);GD.catalog=GD.catalog.filter(allowed);GD.furnace=GD.furnace.filter(recipeAllowed);
  CONTENT.fluids=CONTENT.fluids.filter(function(f){return !fertilizer.retiredFluids.has(f.id);});
  GD.containerRegistry=GD.containerRegistry.filter(function(p){return !fertilizer.retiredFluids.has(p.fluid);});

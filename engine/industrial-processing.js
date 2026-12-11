@@ -127,7 +127,7 @@
    var spec=MULTIBLOCKS.spec(source.k);
    c.power=Math.min(c.power,DEFS.voltOf(spec.tier)*Math.max(1,Math.floor(Math.cbrt(spec.laserAmps))));
    c.definition={maxParallel:Math.max(1,Math.floor(Math.cbrt(spec.laserAmps)))};
-  },limits:function(m,ports){return ports.filter(function(p){return MULTIBLOCKS.spec(p.k).type==='laserSource';}).length<=1;}
+  },limits:function(m,ports,plan,issues){return HATCH_RULES.maximum(ports,'laserSource',1,issues);}
  });
  root.INDUSTRIAL_PROCESSING={install:install,part:part,block:block,glass:glass,glassKeys:glassKeys,grade:grade,error:error};
  DEFS.rebuild();

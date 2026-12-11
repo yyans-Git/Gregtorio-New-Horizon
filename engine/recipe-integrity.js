@@ -143,6 +143,7 @@
   if(furnaceIndices)return furnaceIndices;
   const selected=new Map();
   content.data.furnace.forEach((row,index)=>{
+   if(WOOD_CLEANUP.formerFurnaceRows.has(index))return;
    const input=content.canonicalKey(content.data.items[row[0]].k);
    const output=content.canonicalKey(content.data.items[row[1]].k);
    if(!CONTENT_SCOPE.recipeAllowed({in:input,out:output}))return;

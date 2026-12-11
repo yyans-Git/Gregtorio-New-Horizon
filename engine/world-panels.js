@@ -71,7 +71,7 @@
    (stack?icon(stack.k,28)+(stack.n>1?'<span>'+stack.n+'</span>':''):'<span class="slot-placeholder" aria-hidden="true">'+(input?'+':'−')+'</span>')+'</button>';
  }
  function openFluidGather(id){
-  if(S.ui.dim!=='overworld'||!WORLD_FLUID_GATHER.supports(id))return;
+  if(!WORLD_FLUID_GATHER.canUse(S,id)||S.ui.dim!==ACTIVITIES.definitions[id].dim)return;
   ctx={view:'fluid-gather',uid:id};
   const title=ACTIVITIES.definitions[id].name;
   open(title,'<div class="wp-fluid-gather-flow"><div data-fluid-gather-slot="input"></div><span class="wp-process-arrow" aria-hidden="true">→</span><div data-fluid-gather-slot="output"></div></div><div class="wp-progress" role="progressbar" aria-label="'+E(title)+'"><i></i></div><div class="wp-fluid-gather-status"><span role="status"></span><button class="btn" data-wp-fluid-gather-resume="1" hidden>继续</button></div>');

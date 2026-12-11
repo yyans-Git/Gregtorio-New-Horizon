@@ -53,6 +53,8 @@
 #app #popup .machine-window .io-cover-slot.selected{background:#708f7b;border-color:#3f674f}
 #app #popup .machine-window :is(.io-cover-mode,.io-side-toolbar) .btn.on{background:#a7c2af!important;color:#153b28!important;border-color:#456e56!important}
 #app #popup .machine-window :is(.native-circuit,.mx-controller-circuit) .cgrid{background:#cad7cb}
+#app #popup .machine-window .machine-tool-picker{background:#c2cec4;border-color:#758778}
+#app #popup .machine-window :is(.machine-tool-choice[aria-expanded="true"],.machine-tool-picker [aria-pressed="true"]){outline-color:#75562d}
 #app #popup .machine-window :is(.native-circuit,.mx-controller-circuit) .cgrid button{background:#e4eadd;color:#284333}
 #app #popup .machine-window :is(.native-circuit,.mx-controller-circuit) .cgrid button.on{background:#9fbfa5;color:#183c24;border-color:#3f674f}
 #app #popup .machine-window .mb-face{background:#bacac0;color:#344f41;border-color:#708e7d}

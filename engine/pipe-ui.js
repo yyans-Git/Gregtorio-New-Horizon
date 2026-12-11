@@ -1,52 +1,196 @@
 (function(root){
- 'use strict';
- ENGINE.networks.enableItemPipeSamples();
- var current=null,names=['上','右','下','左'],labels={item:'物品管道',fluid:'流体管道',wire:'电缆'};
- function esc(value){return String(value).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
- function name(k,kind){return kind==='fluid'?FLUID_PRESENTATION.name(k):GD.items[k]||CONTENT.item(k)&&CONTENT.item(k).name||k;}
- function fit(host,S){var box=host.closest('.pipe-window');if(!box)return;var z=(S.zoom||100)/100;box.style.width=Math.min(420,root.innerWidth/z-24)+'px';box.style.height=Math.max(140,Math.min(550,root.innerHeight/z-200))+'px';box.style.maxHeight=box.style.height;}
- function mount(host,cell,S,save){
-  var f=FACTORY.ensure(S),boardId=BLUEPRINTS.active(S).id,kinds=['item','fluid','wire'].filter(function(k){return !!f[k][cell];}),kind=kinds[0],side=0,signature='';
-  host.innerHTML='<div class="pipe-summary"></div><div class="pipe-face-grid"></div><nav class="pipe-kind-tabs"></nav><div class="pipe-side-title"></div><div class="pipe-cover-config"><div class="pipe-cover-modes"><button class="btn" data-pipe-direction="import">抽入管道</button><button class="btn" data-pipe-direction="export">从管道输出</button></div><label><input type="checkbox" data-pipe-opposite>允许反向通过</label><label><input type="checkbox" data-pipe-input>允许流体从此面进入</label><div class="pipe-plate-gates"><label><input type="checkbox" data-pipe-plate="passItems">允许物品通过</label><label><input type="checkbox" data-pipe-plate="passFluids">允许流体通过</label></div></div><details class="pipe-filter"><summary>筛选</summary><div class="pipe-filter-body"><select data-pipe-filter-mode><option value="whitelist">只通过样本</option><option value="blacklist">排除样本</option></select><div data-pipe-samples></div><input type="search" data-pipe-search placeholder="搜索物品／流体名称"><div data-pipe-candidates></div></div></details>';
-  var tabs=host.querySelector('.pipe-kind-tabs'),grid=host.querySelector('.pipe-face-grid');
-  kinds.forEach(function(k){var b=document.createElement('button');b.className='btn';b.dataset.pipeKind=k;b.textContent=labels[k];tabs.appendChild(b);});
-  for(var d=0;d<4;d++){var face=document.createElement('div');face.className='pipe-face pipe-face-'+d;face.innerHTML='<button class="pipe-face-title" data-pipe-face="'+d+'">'+names[d]+'侧</button><div class="mslot resource-slot" data-pipe-side="'+d+'"></div><button class="btn pipe-link" data-pipe-link="'+d+'"></button>';grid.appendChild(face);}
-  var center=document.createElement('div');center.className='pipe-center';grid.appendChild(center);
-  function pipe(){return f[kind]&&f[kind][cell];}
-  function changed(r){if(!r.ok){if(typeof toast==='function')toast(({TARGET:'此面没有可连接的接口',COVER:'这里不能安装这块覆盖板',FILTER:'最多设置 9 个样本'})[r.code]||'无法更改');return;}if(save)save();if(typeof markInv==='function')markInv();update();}
-  function candidates(){var p=pipe(),q=host.querySelector('[data-pipe-search]').value.trim(),keys=[];
-   function push(k){if(k&&!keys.includes(k)&&!(p.filter||[]).includes(k))keys.push(k);}
-   if(q){if(kind==='item')Object.keys(CONTENT.items).some(function(k){var i=CONTENT.item(k);if(i.meta!==32767&&CONTENT.canonicalKey(k)===k&&CONTENT_SCOPE.allowed(k)&&SEARCH_TEXT.matches(SEARCH_TEXT.index(name(k,kind),null,k),q))push(k);return keys.length>=20;});
-    else if(kind==='fluid')CONTENT.fluids.some(function(v){if(SEARCH_TEXT.matches(SEARCH_TEXT.index(name(v.id,kind),null,v.id),q))push(v.id);return keys.length>=20;});
-   }else COMMANDS.owned(S).forEach(function(v){if(kind==='item')push(v.k);else GD.containerRegistry.forEach(function(c){if(c.filled===v.k)push(c.fluid);});});
-   UI_KIT.patch(host.querySelector('[data-pipe-candidates]'),keys.slice(0,20).map(function(k){return'<button class="btn" data-pipe-add="'+esc(k)+'">'+esc(name(k,kind))+'</button>';}).join('')||(q?'<span class="dim">没有匹配的物品／流体</span>':''));
+  'use strict';
+  ENGINE.networks.enableItemPipeSamples();
+
+  const names = ['上侧', '右侧', '下侧', '左侧'];
+  const kinds = ['item', 'fluid', 'wire'];
+  const labels = {item:'物品管道', fluid:'流体管道', wire:'线缆'};
+  let current = null;
+
+  function esc(value) {
+    return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[c]);
   }
-  function update(){var p=pipe();if(!p||!host.isConnected)return;if(typeof p!=='object')p=f[kind][cell]={};var spec=ENGINE.networks.def(p,kind),cover=PIPE_COVERS.at(p,side),wire=kind==='wire';fit(host,S);var heading=host.closest('.pipe-window')?.querySelector('header h3');if(heading)heading.textContent=(wire?(spec.insulated?'电缆设置':'导线设置'):labels[kind]+'设置');
-   host.querySelectorAll('[data-pipe-kind]').forEach(function(n){n.setAttribute('aria-pressed',String(n.dataset.pipeKind===kind));});
-   var title=name(p.pipeKey,'item'),info=kind==='item'?spec.slots+' 叠 / '+spec.period+' tick，路由值 '+spec.cost:kind==='fluid'?spec.capacity.toLocaleString()+' mB / 通道，'+spec.channels+' 通道':spec.voltage+' V，'+spec.amperage+' A，损耗 '+spec.loss+' EU / 格';
-   if(kind==='fluid'){var fluids=(p.tanks||[]).filter(Boolean);info+='，'+(fluids.length?fluids.map(function(t){return name(t.f,'fluid')+' '+t.mb.toLocaleString()+' mB';}).join('、'):'空管道');}
-   var blocked=Object.keys(p.blockedFluids||{}).map(function(k){return name(k,'fluid')+'：'+p.blockedFluids[k];}).join('，');
-   UI_KIT.patch(host.querySelector('.pipe-summary'),'<strong>'+esc(title||labels[kind])+'</strong><span>'+esc(info)+'</span>'+(blocked?'<span class="pipe-warning">'+esc(blocked)+'</span>':''));
-   var centerKey=p.pipeKey||kind;if(center.dataset.key!==centerKey){center.dataset.key=centerKey;center.innerHTML=p.pipeKey?iconHtml(p.pipeKey,44):labels[kind];}
-   host.querySelectorAll('.pipe-face').forEach(function(face,d){face.classList.toggle('selected',side===d);var connected=PIPE_CONNECTIONS.connected(f,kind,cell,d),available=PIPE_CONNECTIONS.target(f,kind,cell,d),link=face.querySelector('[data-pipe-link]'),c=PIPE_COVERS.at(p,d),slot=face.querySelector('.mslot');link.textContent=connected?'已连接':'未连接';link.disabled=!available;link.setAttribute('aria-pressed',String(connected));slot.hidden=wire;slot.dataset.pipeCoverSlot=wire?'':kind;slot.dataset.pipeCell=cell;slot.dataset.pipeBoard=boardId;slot.dataset.pipeMode=c&&c.mode||'import';slot.dataset.tip=names[d]+'侧，'+(c?name(c.k,'item'):'放入覆盖板');var key=c&&c.k||'';if(slot.dataset.key!==key||!slot.hasChildNodes()){slot.dataset.key=key;slot.innerHTML=c?iconHtml(c.k,30):'<span class="mplus">+</span>';if(root.ITEM_DRAG)ITEM_DRAG.refresh(slot);}});
-   host.querySelector('.pipe-side-title').textContent=names[side]+'侧，'+(cover?name(cover.k,'item'):'未安装覆盖板');
-   host.querySelector('.pipe-cover-config').hidden=wire;
-   host.querySelectorAll('[data-pipe-direction]').forEach(function(b){b.disabled=!cover||cover.type==='plate';b.setAttribute('aria-pressed',String(!!cover&&cover.mode===b.dataset.pipeDirection));});
-   var opposite=host.querySelector('[data-pipe-opposite]');opposite.checked=!!(cover&&cover.allowOpposite);opposite.disabled=!cover||cover.type==='plate';
-   var input=host.querySelector('[data-pipe-input]');input.checked=!((p.disabledInputs||0)&1<<side);input.parentElement.style.visibility=kind==='fluid'?'visible':'hidden';input.disabled=kind!=='fluid';
-   host.querySelector('.pipe-plate-gates').style.visibility=cover&&cover.type==='plate'?'visible':'hidden';host.querySelectorAll('[data-pipe-plate]').forEach(function(n){n.checked=!!(cover&&cover[n.dataset.pipePlate]);n.disabled=!cover||cover.type!=='plate';});
-   host.querySelector('.pipe-filter').hidden=wire;host.querySelector('[data-pipe-filter-mode]').value=p.filterMode||'whitelist';
-   var sig=JSON.stringify([kind,p.filter]);if(sig!==signature){signature=sig;UI_KIT.patch(host.querySelector('[data-pipe-samples]'),(p.filter||[]).map(function(k){return'<button class="btn" data-pipe-remove="'+esc(k)+'">'+esc(name(k,kind))+' ×</button>';}).join('')||'<span class="dim">未设置样本</span>');candidates();}
+  function name(key, kind) {
+    return kind === 'fluid' ? FLUID_PRESENTATION.name(key) : GD.items[key] || CONTENT.item(key)?.name || key;
   }
-  host.addEventListener('click',function(e){var n=e.target.closest('[data-pipe-kind],[data-pipe-face],[data-pipe-link],[data-pipe-direction],[data-pipe-add],[data-pipe-remove]');if(!n)return;e.preventDefault();e.stopPropagation();var p=pipe();
-   if(n.dataset.pipeKind){kind=n.dataset.pipeKind;update();return;}if(n.dataset.pipeFace!=null){side=+n.dataset.pipeFace;update();return;}
-   if(n.dataset.pipeLink!=null){var d=+n.dataset.pipeLink;changed(PIPE_CONNECTIONS.set(S,kind,cell,d,!PIPE_CONNECTIONS.connected(f,kind,cell,d)));return;}
-   if(n.dataset.pipeDirection){changed(PIPE_COVERS.configure(p,side,{mode:n.dataset.pipeDirection}));return;}
-   var values=p.filter||[];values=n.dataset.pipeAdd?values.concat(n.dataset.pipeAdd):values.filter(function(k){return k!==n.dataset.pipeRemove;});changed(COMMANDS.setPipeFilter(S,kind,cell,values,p.filterMode||'whitelist'));
-  });
-  host.addEventListener('change',function(e){var p=pipe(),n=e.target;if(n.matches('[data-pipe-filter-mode]'))changed(COMMANDS.setPipeFilter(S,kind,cell,p.filter||[],n.value));else if(n.matches('[data-pipe-opposite]'))changed(PIPE_COVERS.configure(p,side,{allowOpposite:n.checked}));else if(n.matches('[data-pipe-input]'))changed(PIPE_COVERS.setInput(p,side,n.checked));else if(n.dataset.pipePlate){var v={};v[n.dataset.pipePlate]=n.checked;changed(PIPE_COVERS.configure(p,side,v));}});
-  host.querySelector('[data-pipe-search]').addEventListener('input',candidates);current={host:host,update:update};update();
- }
+  function button(text, attr) {
+    return '<button type="button" class="btn" '+ attr +'>'+ esc(text) +'</button>';
+  }
+  function fluidChannels(pipe) {
+    const {capacity, channels} = ENGINE.networks.def(pipe, 'fluid');
+    const tanks = Array.isArray(pipe.tanks) ? pipe.tanks : [pipe];
+    const slots = Array.from({length: channels || 1}, (_, index) => {
+      const tank = tanks[index];
+      return tank?.f && tank.mb > 0 ? tank : null;
+    });
+    return {capacity, slots};
+  }
+  function readings(pipe, warn) {
+    const {capacity, slots} = fluidChannels(pipe);
+    const limit = capacity.toLocaleString() + ' mB';
+    return slots.map((tank, index) =>
+      '<div class="pipe-fluid-row"><span class="pipe-fluid-icon">'+
+      (tank ? FLUID_PRESENTATION.html(tank.f, 18) : '')+
+      (index === 0 && warn ? '<span class="pipe-warning" tabindex="0" aria-label="'+esc(warn)+
+        '" data-tip="'+esc(warn)+'">!</span>' : '')+'</span>'+
+      '<span class="pipe-fluid-name">'+ (tank ? esc(name(tank.f, 'fluid')) : '') +'</span>'+
+      '<span class="pipe-fluid-amount">'+ (tank?.mb || 0).toLocaleString() + ' / ' + limit +'</span></div>'
+    ).join('');
+  }
+
+  function mount(host, cell, S, save, preferredKind, preferredSide) {
+    const f = FACTORY.ensure(S);
+    const boardId = BLUEPRINTS.active(S).id;
+    const layers = kinds.filter(kind => f[kind][cell]);
+    if (!layers.length) return;
+    let kind = layers.includes(preferredKind) ? preferredKind : layers[0];
+    let side = Number.isInteger(preferredSide) && preferredSide >= 0 && preferredSide < names.length ? preferredSide :
+      Math.max(0, names.findIndex((_, d) => PIPE_CONNECTIONS.connected(f, kind, cell, d)));
+    let controlsKey, readingKey;
+    const box = host.closest('.pipe-window');
+    box.toggleAttribute('data-wire-only', layers.length === 1 && kind === 'wire');
+    const heading = box.querySelector('h3');
+    const tabs = box.querySelector('.pipe-kind-tabs');
+    tabs.hidden = layers.length < 2;
+    if (!tabs.hidden) tabs.innerHTML = layers.map(layer => {
+      const key = f[layer][cell].pipeKey;
+      const title = name(key, 'item') || labels[layer];
+      return '<button type="button" class="btn" data-pipe-kind="'+ layer +'" data-tip="'+ esc(title) +
+        '" aria-label="'+ esc(title) +'">'+ iconOrText(key, 19) +'</button>';
+    }).join('');
+
+    host.innerHTML = `
+      <div class="machine-io io-standard pipe-io">
+        <div class="io-cross" role="group" aria-label="选择管线连接面">
+          ${names.map((face, d) => '<button type="button" class="io-cover-slot io-side-'+ d +'" data-io-side="'+ d +
+            '" aria-label="'+ face +'"><span class="io-cover-item"></span><i class="io-exit-mark" aria-hidden="true"></i></button>').join('')}
+          <div class="io-machine-face"></div>
+        </div>
+        <div class="pipe-controls"></div>
+      </div>
+      <div class="pipe-readings" hidden></div>`;
+    const faceButtons = Array.from(host.querySelectorAll('[data-io-side]'));
+    const center = host.querySelector('.io-machine-face');
+    const controls = host.querySelector('.pipe-controls');
+    const readout = host.querySelector('.pipe-readings');
+    function pipe() { return f[kind][cell]; }
+    function changed(result) {
+      if (!result?.ok) {
+        if (typeof toast === 'function') toast(({TARGET:'此面没有可连接的接口', COVER:'这里不能安装这块覆盖板'})[result?.code] || '无法更改');
+        return;
+      }
+      if (save) save();
+      if (typeof markInv === 'function') markInv();
+      update();
+    }
+    function updateFace(node, index, p, connected) {
+      const cover = PIPE_COVERS.at(p, index);
+      const wire = kind === 'wire';
+      const title = names[index] + (connected ? '，已连接' : '，未连接') + (cover ? '，'+name(cover.k, 'item') : '');
+      node.classList.toggle('selected', side === index);
+      node.classList.toggle('outlet', connected);
+      node.setAttribute('aria-pressed', String(side === index));
+      node.setAttribute('aria-label', title);
+      node.dataset.tip = title;
+      node.querySelector('.io-exit-mark').hidden = !connected;
+      if (wire) delete node.dataset.pipeCoverSlot;
+      else node.dataset.pipeCoverSlot = kind;
+      node.dataset.pipeCell = cell;
+      node.dataset.pipeBoard = boardId;
+      node.dataset.pipeSide = index;
+      node.dataset.pipeMode = cover?.mode || 'import';
+      const key = cover?.k || '';
+      if (node.dataset.key !== key) {
+        node.dataset.key = key;
+        node.querySelector('.io-cover-item').innerHTML = key ? iconOrText(key, 26) : '<span class="io-direction" aria-hidden="true"></span>';
+      }
+      if (root.ITEM_DRAG && node.dataset.boundLayer !== kind) {
+        node.dataset.boundLayer = kind;
+        ITEM_DRAG.refresh(node);
+      }
+    }
+    function updateControls(p, faces) {
+      const cover = PIPE_COVERS.at(p, side);
+      const connected = faces[side];
+      const available = connected || PIPE_CONNECTIONS.target(f, kind, cell, side);
+      const acceptsFluid = !((p.disabledInputs || 0) & 1 << side);
+      const key = JSON.stringify([kind, side, connected, !!available, acceptsFluid, cover]);
+      if (key === controlsKey) return;
+      controlsKey = key;
+      const toggle = (text, action, on, attr = '') => UI_KIT.toggle(text, on, ' data-pipe-action="'+action+'"'+attr);
+      let html = toggle('连接', 'link', connected, available ? '' : ' disabled');
+      if (kind === 'fluid') html += toggle('允许进液', 'input', acceptsFluid, ' data-tip="允许流体从此面进入"');
+      if (cover?.type === 'plate') {
+        const field = kind === 'item' ? 'passItems' : 'passFluids';
+        html += toggle(kind === 'item' ? '允许物品通过' : '允许流体通过', field, cover[field]);
+      } else if (cover) {
+        const modeButton = (value, text) => button(text, 'data-pipe-mode-option="'+ value +
+          '" aria-pressed="'+ (cover.mode === value) +'"');
+        html += '<div class="pipe-cover-actions" role="group" aria-label="覆盖板方向">'+
+          modeButton('import', '输入') + modeButton('export', '输出') +'</div>';
+        html += toggle('允许反向通过', 'reverse', cover.allowOpposite);
+      }
+      UI_KIT.patch(controls, html);
+    }
+    function update() {
+      const p = pipe();
+      if (!p || !host.isConnected || BLUEPRINTS.active(S).id !== boardId) return;
+      const maxHeight = Math.min(440, Math.max(100, Math.floor(root.innerHeight / uiZoom() - 62))) + 'px';
+      if (box.style.maxHeight !== maxHeight) box.style.maxHeight = maxHeight;
+      const title = name(p.pipeKey, 'item') || labels[kind];
+      if (heading.textContent !== title) heading.textContent = title;
+      for (const tab of tabs.children) tab.setAttribute('aria-pressed', String(tab.dataset.pipeKind === kind));
+      if (center.dataset.key !== p.pipeKey) {
+        center.dataset.key = p.pipeKey;
+        center.innerHTML = iconOrText(p.pipeKey, 29);
+      }
+      const faces = names.map((_, index) => !!PIPE_CONNECTIONS.connected(f, kind, cell, index));
+      faceButtons.forEach((node, d) => updateFace(node, d, p, faces[d]));
+      updateControls(p, faces);
+      const warnings = Object.entries(p.blockedFluids || {}).map(([key, reason]) => name(key, 'fluid')+'：'+reason).join('，');
+      const nextReading = JSON.stringify([kind, p.pipeKey, p.tanks, p.f, p.mb, warnings]);
+      if (nextReading !== readingKey) {
+        readingKey = nextReading;
+        readout.hidden = kind !== 'fluid';
+        UI_KIT.patch(readout, kind === 'fluid' ? readings(p, warnings) : '');
+      }
+    }
+
+    tabs.onclick = event => {
+      const tab = event.target.closest('[data-pipe-kind]');
+      if (!tab) return;
+      kind = tab.dataset.pipeKind;
+      update();
+    };
+    host.addEventListener('click', event => {
+      const control = event.target.closest('[data-io-side],[data-pipe-action],[data-pipe-mode-option]');
+      const p = pipe();
+      if (!control || !p || BLUEPRINTS.active(S).id !== boardId) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const data = control.dataset;
+      if (data.ioSide != null) {
+        side = Number(data.ioSide);
+        update();
+        return;
+      }
+      if (data.pipeModeOption) return changed(PIPE_COVERS.configure(p, side, {mode:data.pipeModeOption}));
+      if (data.pipeAction) {
+        const cover = PIPE_COVERS.at(p, side);
+        switch (data.pipeAction) {
+          case 'link': return changed(PIPE_CONNECTIONS.set(S, kind, cell, side, !PIPE_CONNECTIONS.connected(f, kind, cell, side)));
+          case 'input': return changed(PIPE_COVERS.setInput(p, side, !!((p.disabledInputs || 0) & 1 << side)));
+          case 'reverse': return cover && changed(PIPE_COVERS.configure(p, side, {allowOpposite: !cover.allowOpposite}));
+          case 'passItems':
+          case 'passFluids': return cover && changed(PIPE_COVERS.configure(p, side, {[data.pipeAction]: !cover[data.pipeAction]}));
+        }
+        return;
+      }
+    });
+    current = {host, update};
+    update();
+  }
+
  function inspect(parent,board,canShow,itemName){
   var box,timer=0,target=null,anchor,previous='';
 
@@ -63,18 +207,18 @@
    if(item)lines.push(itemName(item.pipeKey),sample?'最近通过：'+itemName(sample.key)+' ×'+sample.moved:'暂无通过记录');
    if(fluid){
     lines.push(itemName(fluid.pipeKey));
-    var tanks=fluid.tanks||[fluid],empty=true;
-    for(var i=0;i<tanks.length;i++){
-     var t=tanks[i];if(!t||!t.f||!(t.mb>0))continue;
-     empty=false;lines.push(name(t.f,'fluid')+' '+t.mb.toLocaleString()+' mB');
-    }
-    if(empty)lines.push('空管道');
+    var info=fluidChannels(fluid);
+    info.slots.forEach(function(t){
+     lines.push(t?name(t.f,'fluid')+' '+t.mb.toLocaleString()+' mB':info.slots.length===1?'空管道':'空');
+    });
    }
    var label=lines.join('\n');
    if(label!==previous){
     if(!box){box=document.createElement('div');box.className='tip fx-pipe-tooltip';box.setAttribute('role','tooltip');parent.appendChild(box);}
-    previous=box.textContent=label;box.hidden=false;
+    previous=label;box.hidden=false;
+    UI_KIT.patch(box,lines.map(function(line){return '<div>'+esc(line)+'</div>';}).join(''));
     var z=uiZoom(),vw=window.innerWidth/z,vh=window.innerHeight/z;
+    box.style.width=Math.min(205,Math.max(0,vw-12))+'px';
     var x=anchor.clientX/z,y=anchor.clientY/z,w=box.offsetWidth,h=box.offsetHeight;
     box.style.left=Math.max(4,x+w+16<=vw?x+12:x-w-12)+'px';
     box.style.top=Math.max(4,Math.min(y-h/2,vh-h-4))+'px';

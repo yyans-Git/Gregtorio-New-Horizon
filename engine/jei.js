@@ -9,6 +9,8 @@
  function current(){return J.history[J.cursor]||null;}
  function persist(){clearTimeout(saveTimer);saveTimer=setTimeout(function(){if(save)save();},300);}
  function groupInfo(id){
+  if(id===root.JEI_STRUCTURE?.category)return{name:'结构'};
+  if(root.JEI_CROPS?.categories[id])return JEI_CROPS.categories[id];
   if(!groups){groups=new Map([['craft:workbench',{name:'工作台',key:'minecraft:crafting_table@0'}],['furnace',{name:'熔炉',key:'minecraft:furnace@0'}],['craft:nasa',{name:'NASA 工作台',key:MECHANISMS.stations.nasa.k}]]);
    (GD.machines.cats||[]).forEach(function(c){var id=CONTENT.mapId(c.id),k=(c.tiers||[])[0]?.k;if(!groups.has(id))groups.set(id,{name:clean(c.cn||c.name||c.id).replace(/^基础/,''),key:k});});
    DEFS.list().forEach(function(d){if(d.recipeMap&&!groups.has(d.recipeMap))groups.set(d.recipeMap,{name:clean(d.cn||d.cat),key:d.key});});
@@ -19,14 +21,14 @@
  function icon(key,target,size){return target==='fluid'?fluidIcon(key,size):root.iconOrText(key,size||30);}
  function shortAmount(n){return n>=1e9?number(Math.round(n/1e8)/10)+'G':n>=1e6?number(Math.round(n/1e5)/10)+'M':n>=1e4?number(Math.round(n/100)/10)+'k':number(n);}
  function ingredientSlotId(slot){return 'jei-ingredient-'+slot;}
- function querySlot(key,target,amount,meta,slot){meta=meta||{};var title=label(key,target)+(amount!=null?' ×'+number(amount)+(target==='fluid'?' mB':''):'')+(meta.keep?'，不消耗':'')+(meta.tool?'，工具':'')+(meta.chance!=null&&meta.chance<10000?'，概率 '+number(meta.chance/100)+'%':'');
+ function querySlot(key,target,amount,meta,slot){meta=meta||{};var title=(meta.label||label(key,target))+(amount!=null?' ×'+number(amount)+(target==='fluid'?' mB':''):'')+(meta.keep?'，不消耗':'')+(meta.tool?'，工具':'')+(meta.chance!=null&&meta.chance<10000?'，概率 '+number(meta.chance/100)+'%':'');
   var id=slot?' id="'+esc(ingredientSlotId(slot))+'"':'';
-  return'<button type="button"'+id+' class="jei-slot'+(target==='fluid'?' fluid':'')+'" data-jei-key="'+esc(key)+'" data-jei-target="'+target+'" title="'+esc(title)+'" aria-label="'+esc(title)+'">'+icon(key,target,30)+(amount!=null?'<span class="jei-amount">'+shortAmount(amount)+'</span>':'')+(meta.keep?'<span class="jei-marker">NC</span>':meta.tool?'<span class="jei-marker">工具</span>':'')+(meta.chance!=null&&meta.chance<10000?'<span class="jei-chance">'+number(meta.chance/100)+'%</span>':'')+'</button>';
+  return'<button type="button"'+id+' class="jei-slot'+(target==='fluid'?' fluid':'')+'" data-jei-key="'+esc(key)+'" data-jei-target="'+target+'" title="'+esc(title)+'" aria-label="'+esc(title)+'">'+(meta.art||icon(key,target,30))+(amount!=null?'<span class="jei-amount">'+shortAmount(amount)+'</span>':'')+(meta.keep?'<span class="jei-marker">NC</span>':meta.tool?'<span class="jei-marker">工具</span>':'')+(meta.chance!=null&&meta.chance<10000?'<span class="jei-chance">'+number(meta.chance/100)+'%</span>':'')+'</button>';
  }
  function normalize(raw){if(!raw||typeof raw.key!=='string')return null;var target=raw.target==='fluid'?'fluid':'item',key=target==='fluid'?raw.key:RECIPE_QUERY.lookupItemKey(raw.key);
   if(target==='item'&&!CONTENT.item(key)||target==='fluid'&&!Object.prototype.hasOwnProperty.call(GD.fluids,key))return null;
   if(target==='item'&&root.CONTENT_SCOPE&&!CONTENT_SCOPE.allowed(key))return null;
-  return{key:key,target:target,mode:raw.mode==='uses'?'uses':'recipes',group:typeof raw.group==='string'?raw.group:null,recipeId:typeof raw.recipeId==='string'?raw.recipeId:null,offset:Math.max(0,raw.offset|0),scroll:Math.max(0,Number(raw.scroll)||0),alternatives:Object.assign({},raw.alternatives||{})};
+  return{key:key,target:target,mode:raw.mode==='uses'?'uses':'recipes',group:typeof raw.group==='string'?raw.group:null,recipeId:typeof raw.recipeId==='string'?raw.recipeId:null,offset:Math.max(0,raw.offset|0),orePage:Math.max(0,raw.orePage|0),scroll:Math.max(0,Number(raw.scroll)||0),alternatives:Object.assign({},raw.alternatives||{})};
  }
  function ensure(state){var j=state.jei||{};j.history=(Array.isArray(j.history)?j.history:[]).map(normalize).filter(Boolean).slice(-80);j.recent=(Array.isArray(j.recent)?j.recent:j.history.slice().reverse()).map(normalize).filter(Boolean).filter(function(v,i,a){return a.findIndex(function(x){return x.key===v.key&&x.target===v.target;})===i;}).slice(0,80);j.cursor=Math.min(j.history.length-1,Math.max(0,j.cursor|0));j.bookmarks=(Array.isArray(j.bookmarks)?j.bookmarks:[]).map(normalize).filter(Boolean);j.view=['jei','ore'].includes(j.view)?j.view:'quests';j.search=typeof j.search==='string'?j.search:'';j.searchScroll=Math.max(0,Number(j.searchScroll)||0);delete j.searchPage;j.searchType=['all','item','fluid'].includes(j.searchType)?j.searchType:'all';j.savedTab=['bookmarks','history','favorites'].includes(j.savedTab)?j.savedTab:'bookmarks';j.schema=2;state.jei=j;return j;}
  function view(v,opening){var wasHidden=host.hidden;J.view=v==='jei'?'jei':'quests';document.getElementById('quests').classList.toggle('jei-mode',J.view==='jei');host.hidden=J.view!=='jei';
@@ -51,24 +53,31 @@ document.getElementById('questcount').hidden=J.view!=='quests';document.querySel
   host.querySelector('.jei-target').innerHTML=c?icon(c.key,c.target,24)+'<strong title="'+esc(label(c.key,c.target))+'">'+esc(label(c.key,c.target))+'</strong>':'<strong>合成表查询</strong>';if(c&&c.target==='item'){var fluids=Array.from(new Set(GD.containerRegistry.filter(function(p){return p.filled===c.key;}).map(function(p){return p.fluid;})));host.querySelector('.jei-target').innerHTML+=fluids.map(function(f){return '<button class="jei-contained-fluid" data-jei-contained="'+esc(f)+'">'+esc(label(f,'fluid'))+'，流体配方</button>';}).join('');}
  }
  async function renderQuery(){var c=current(),token=++serial;navigation();if(!c){host.querySelector('.jei-detail').innerHTML='<div class="jei-empty">选择物品</div>';return;}
-  // 矿物先出流程/来源，配方索引慢了也不空等
-  var earlyOre=oreMaterialFor(c);
-  if(earlyOre&&root.ORE_GUIDE_UI){c.oreMat=earlyOre;if(!c.group||c.group.indexOf('ore:')===0)c.group=c.mode==='uses'?'ore:flow':'ore:source';renderDetail();}
+  var structure=root.JEI_STRUCTURE?.supports(c)?{id:JEI_STRUCTURE.category}:null;
+  var structureSelected=structure?.id===c.group;
+  var oreGroups=oreCategories(c),initial=oreGroups.find(function(g){return g.id===c.group;});
+  if(!c.group&&oreGroups[0]?.preferred){initial=oreGroups[0];c.group=initial.id;}
+  if(initial)renderDetail();
   result=null;host.querySelector('.jei-detail').setAttribute('aria-busy','true');host.querySelector('.jei-categories').setAttribute('aria-busy','true');if(!host.querySelector('.jei-detail').hasChildNodes())host.querySelector('.jei-detail').innerHTML='<div class="jei-empty">查询中…</div>';
-  try{var next=await RECIPE_QUERY.query(Object.assign({},c,{grouped:true,variants:!c.group?.startsWith('ore:'),limit:1}));if(token!==serial||c!==current())return;result=next;
-   var chosen=c.group==='ore:flow'||c.group==='ore:source'||(next.groups||[]).some(function(g){return g.id===c.group;});
-   if(!chosen)c.group=next.group;
-   c.offset=next.offset;c.recipeId=next.records[0]?.recipe.id||null;
-   var oreMat=oreMaterialFor(c);
-   if(oreMat){var gid=c.mode==='uses'?'ore:flow':'ore:source';next.groups=[{id:gid,count:1}].concat(next.groups||[]);
-    var real=(next.groups.slice(1).some(function(g){return g.id===c.group;}));
-    if(!real)c.group=gid;
-    c.oreMat=oreMat;if(!real)c.recipeId=null;}
+  try{var crops=await (root.JEI_CROPS?.scenes(c)||[]);if(token!==serial||c!==current())return;
+   if(!c.recipeId&&!c.group&&crops.length)c.group=crops[0].id;
+   var cropScene=crops.find(function(scene){return scene.id===c.group;});
+   var request=Object.assign({},c,{grouped:true,variants:!cropScene&&!c.group?.startsWith('ore:'),limit:1});
+   if(structureSelected){request.group=null;request.recipeId=null;request.variants=false;}
+   if(cropScene){request.recipeId=null;request.offset=0;}
+   var next=await RECIPE_QUERY.query(request);if(token!==serial||c!==current())return;result=next;
+   next.cropScenes=crops;
+   next.groups=crops.concat(structure?[structure]:[],oreGroups,next.groups||[]);
+   if(!next.groups.some(function(g){return g.id===c.group;}))c.group=next.group||crops[0]?.id||oreGroups[0]?.id||structure?.id||null;
+   cropScene=crops.find(function(scene){return scene.id===c.group;});
+   if(c.group===structure?.id){c.offset=0;c.recipeId=null;}
+   else if(cropScene)JEI_CROPS.select(cropScene,c);
+   else{c.offset=next.offset;c.recipeId=c.group?.startsWith('ore:')?null:next.records[0]?.recipe.id||null;}
    host.querySelector('.jei-categories').innerHTML=next.groups.map(function(g){var info=g.id.indexOf('ore:')===0?{name:oreGroupName(g.id)}:groupInfo(g.id);
     var glyph=g.id==='ore:source'?'<img class="jei-ore-glyph" src="modicons/phase135/dim-Ow.png" alt="">':g.id==='ore:flow'?UI_KIT.glyph('grid',20):(info.key?root.iconOrText(info.key,23):UI_KIT.glyph('grid',20));
     return'<button data-jei-group="'+esc(g.id)+'" class="'+(g.id===c.group?'on':'')+'">'+glyph+'<span>'+esc(info.name)+'</span></button>';}).join('');
    focusCategory();
-   remember(c);renderDetail();renderSaved();persist();
+   remember(c);renderDetail();if(cropScene||c.group===structure?.id)host.querySelector('.jei-detail').scrollTop=c.scroll;renderSaved();persist();
   }catch(e){if(token!==serial)return;host.querySelector('.jei-categories').innerHTML='';host.querySelector('.jei-detail').innerHTML='<div class="jei-empty">查询失败<button data-jei-retry="1">重试</button></div>';console.error('JEI query',e);}
   finally{if(token===serial){host.querySelector('.jei-detail').removeAttribute('aria-busy');host.querySelector('.jei-categories').removeAttribute('aria-busy');}}
  }
@@ -145,20 +154,45 @@ document.getElementById('questcount').hidden=J.view!=='quests';document.querySel
   }
   return oreMatIndex.get(CONTENT.canonicalKey(c.key))||null;
  }
+ function oreFlowRoutes(c){
+  if(c.mode==='uses'){var material=oreMaterialFor(c);return material?[material]:[];}
+  var fluid=c.target==='fluid',key=fluid?CONTENT.canonicalFluid(c.key):CONTENT.canonicalKey(c.key);
+  return root.JEI_ORE_OUTPUTS?.[fluid?1:0]?.[key]||[];
+ }
+ function oreCategories(c){
+  var groups=[],sources=c.mode==='recipes'&&oreMaterialFor(c),routes=oreFlowRoutes(c);
+  if(sources)groups.push({id:'ore:source',preferred:true});
+  if(routes.length)groups.push({id:'ore:flow',preferred:c.mode==='uses'});
+  return groups;
+ }
  function oreGroupName(id){return id==='ore:flow'?'矿石处理流程':'矿石来源';}
- function oreGroupKey(mat){var m=root.ORE_GUIDE&&ORE_GUIDE.get(mat);return m&&m.k;}
  function oreDetail(c,box){
-  var mat=c.oreMat||oreMaterialFor(c)||'',name=oreGroupName(c.group);
-  if(!mat){box.innerHTML='<div class="jei-empty">没有这种矿物的记录</div>';return;}
-  if(c.group==='ore:source'){box.innerHTML='<div class="jei-recipe-heading"><strong>矿石来源</strong></div><div class="jei-ore-body">'+ORE_GUIDE_UI.sourceHtml(mat)+'</div>';return;}
-  box.innerHTML='<div class="jei-recipe-heading"><strong>矿石处理流程</strong></div><div class="jei-ore-body jei-ore-flow" aria-busy="true"></div>';
+  if(c.group==='ore:source'){
+   box.innerHTML='<div class="jei-recipe-heading"><strong>矿石来源</strong></div><div class="jei-ore-body">'+ORE_GUIDE_UI.sourceHtml(oreMaterialFor(c))+'</div>';
+   return;
+  }
+  var routes=oreFlowRoutes(c);
+  if(!routes.length){box.innerHTML='<div class="jei-empty">没有矿石处理流程</div>';return;}
+  var page=Math.min(c.orePage,routes.length-1),mat=ORE_GUIDE.get(routes[page]);
+  var pager=routes.length>1?'<button data-ore-flow-page="-1" aria-label="上一个矿石处理流程"'+(page===0?' disabled':'')+'>‹</button><span>'+number(page+1)+' / '+number(routes.length)+'</span><button data-ore-flow-page="1" aria-label="下一个矿石处理流程"'+(page===routes.length-1?' disabled':'')+'>›</button>':'';
+  box.innerHTML='<div class="jei-recipe-heading"><strong>'+esc(pager&&mat?mat.name:'矿石处理流程')+'</strong>'+pager+'</div><div class="jei-ore-body jei-ore-flow" aria-busy="true"></div>';
   fitDetail();
   var target=box.querySelector('.jei-ore-body');
-  ORE_GUIDE_UI.flowHtml(mat).then(function(html){if(current()===c&&target.isConnected){target.innerHTML=html;target.removeAttribute('aria-busy');}}).catch(function(e){if(target.isConnected){target.textContent='读取失败';target.removeAttribute('aria-busy');}console.error('JEI ore flow',e);});
+  ORE_GUIDE_UI.flowHtml(routes[page]).then(function(html){if(current()===c&&target.isConnected){target.innerHTML=html;target.removeAttribute('aria-busy');}}).catch(function(e){if(target.isConnected){target.textContent='读取失败';target.removeAttribute('aria-busy');}console.error('JEI ore flow',e);});
  }
+ const cropUi={esc:esc,slot:querySlot};
+ function activeCrop(){return result?.cropScenes?.find(function(scene){return scene.id===current()?.group;});}
+ function recipeStar(bookmark){var saved=isSaved(bookmark);return'<button data-jei-recipe-star="1" class="jei-recipe-star'+(saved?' on':'')+'" title="'+(saved?'取消收藏配方':'收藏这条配方')+'">'+(saved?'★':'☆')+'</button>';}
+ function cropBookmark(c){return normalize({key:c.key,target:c.target,mode:c.mode,group:c.group,recipeId:c.recipeId,offset:c.offset});}
  function renderDetail(){var c=current(),entry=result?.records[0],box=host.querySelector('.jei-detail');
+  var crop=activeCrop();
+  var structure=c?.group===root.JEI_STRUCTURE?.category&&!!c;
+  box.classList.toggle('jei-crop-detail',!!crop);
+  box.classList.toggle('jei-structure-detail',structure);
   box.classList.toggle('jei-source-detail',c?.group==='ore:source');
   box.classList.toggle('jei-flow-detail',c?.group==='ore:flow');
+  if(crop){JEI_CROPS.render(box,crop,c,cropUi,recipeStar(cropBookmark(c)));return;}
+  if(structure){JEI_STRUCTURE.render(box,c.key);return;}
   if(c&&(c.group==='ore:flow'||c.group==='ore:source')&&root.ORE_GUIDE_UI){oreDetail(c,box);return;}
   if(!entry){box.innerHTML='<div class="jei-empty">没有相关配方</div>';return;}
   var r=entry.recipe,ins,outs,fin=[],fout=[];if(entry.kind==='craft'){ins=r.slots.map(function(a){return{k:a[0],alternatives:a,n:1};});outs=[{k:r.out,n:r.n}];}
@@ -166,7 +200,7 @@ document.getElementById('questcount').hidden=J.view!=='quests';document.querySel
   else{ins=r.in.concat(r.req.filter(function(p){return p.k;}));outs=r.out;fin=r.fin;fout=r.fout;}
   var arrow='<div class="jei-flow-arrow"><span>→</span>'+(root.AE_UI?AE_UI.tools(entry):'')+'</div>',plan=entry.kind==='machine'?JEI_LAYOUT.plan(entry):null,flow=plan?machineSection('原料',plan.left,plan.rows)+arrow+machineSection('产物',plan.right,plan.rows):section('原料',ins,fin,'in',entry.kind==='craft'?r:null)+arrow+section('产物',outs,fout,'out');
   var canCraft=entry.kind==='craft'&&MANUAL_WORKBENCH.acceptsRecipe(r);
-  var b=recipeBookmark(entry);box.innerHTML='<div class="jei-recipe-heading">'+(canCraft?'<button type="button" class="jei-to-craft" data-jei-to-craft="1">转到合成</button>':'<span class="jei-craft-placeholder" aria-hidden="true"></span>')+'<button data-jei-page="-1" aria-label="上一条配方"'+(result.total>1?'':' disabled')+'>‹</button><span>'+number(result.offset+1)+' / '+number(result.total)+'</span><button data-jei-page="1" aria-label="下一条配方"'+(result.total>1?'':' disabled')+'>›</button><button data-jei-recipe-star="1" class="jei-recipe-star'+(isSaved(b)?' on':'')+'" title="'+(isSaved(b)?'取消收藏配方':'收藏这条配方')+'">'+(isSaved(b)?'★':'☆')+'</button></div><article class="jei-recipe" data-jei-recipe="'+esc(r.id)+'"><div class="jei-io">'+flow+'</div>'+parameters(entry)+'</article>';
+  box.innerHTML='<div class="jei-recipe-heading">'+(canCraft?'<button type="button" class="jei-to-craft" data-jei-to-craft="1">转到合成</button>':'<span class="jei-craft-placeholder" aria-hidden="true"></span>')+'<button data-jei-page="-1" aria-label="上一条配方"'+(result.total>1?'':' disabled')+'>‹</button><span>'+number(result.offset+1)+' / '+number(result.total)+'</span><button data-jei-page="1" aria-label="下一条配方"'+(result.total>1?'':' disabled')+'>›</button>'+recipeStar(recipeBookmark(entry))+'</div><article class="jei-recipe" data-jei-recipe="'+esc(r.id)+'"><div class="jei-io">'+flow+'</div>'+parameters(entry)+'</article>';
   fitDetail();
  }
  function bookmarksChanged(){renderSaved();if(result)renderDetail();if(onBookmarksChanged)onBookmarksChanged();persist();}
@@ -176,6 +210,7 @@ document.getElementById('questcount').hidden=J.view!=='quests';document.querySel
  }
  function yieldSearch(){return root.scheduler&&root.scheduler.yield?root.scheduler.yield():new Promise(function(done){setTimeout(done,0);});}
  async function buildCatalog(){if(catalog)return catalog;if(catalogJob)return catalogJob;catalogJob=(async function(){var list=[],seen=new Set(),deadline=performance.now()+8;for(var i=0;i<CONTENT.data.items.length;i++){var item=CONTENT.data.items[i],k=CONTENT.canonicalKey(item.k);if(CONTENT.catalogItem(item.k)&&!seen.has(k)&&CONTENT_SCOPE.allowed(k)){seen.add(k);list.push({key:k,target:'item'});}if((i&255)===0&&performance.now()>deadline){await yieldSearch();deadline=performance.now()+8;}}
+   for(var key of root.JEI_CROPS?.seedKeys()||[]){if(!seen.has(key)&&CONTENT_SCOPE.allowed(key)){seen.add(key);list.push({key:key,target:'item'});}}
    CONTENT.fluids.filter(function(f){return CONTENT_SCOPE.fluidAllowed(f.id);}).forEach(function(f){if(!seen.has('fluid:'+f.id)){seen.add('fluid:'+f.id);list.push({key:f.id,target:'fluid'});}});catalog=await ITEM_ORDER.prepareCatalog(list,function(v){return v.target==='item'?v.key:null;},yieldSearch);return catalog;})();return catalogJob;}
  async function prepareNames(){var all=await buildCatalog(),deadline=performance.now()+4;for(var i=0;i<all.length;i++){var row=all[i];if(row.text==null)row.text=SEARCH_TEXT.index(label(row.key,row.target),null,row.key);if((i&255)===0&&performance.now()>deadline){await yieldSearch();deadline=performance.now()+4;}}}
  async function search(){var token=++searchSerial,q=J.search.trim().toLowerCase(),type=J.searchType,stamp=type+':'+q;if(previousSearch&&previousSearch.q===q&&previousSearch.type===type&&searchList===previousSearch.list){host.querySelector('.jei-search-count').textContent=number(searchList.length)+' 项';host.querySelector('.jei-search-results').removeAttribute('aria-busy');paintSearch(J.searchScroll);return;}host.querySelector('.jei-search-count').textContent='…';host.querySelector('.jei-search-results').setAttribute('aria-busy','true');
@@ -256,7 +291,7 @@ var n=stack?CORE.maxStack(key):1,r=COMMANDS.debugGive(S,key,n);
    resize.observe(host.querySelector('.jei-detail'));
    resize.observe(host.querySelector('.jei-search-results'));
   }
-  host.querySelector('.jei-detail').addEventListener('scroll',capture,{passive:true});
+  host.querySelector('.jei-detail').addEventListener('scroll',function(){capture();root.JEI_STRUCTURE?.onScroll(this);},{passive:true});
   document.querySelectorAll('[data-side-view]').forEach(function(b){b.onclick=function(e){e.stopPropagation();view(b.dataset.sideView);};});
   host.addEventListener('change',function(e){
    var control=e.target;
@@ -270,21 +305,41 @@ var n=stack?CORE.maxStack(key):1,r=COMMANDS.debugGive(S,key,n);
    if(b)RECIPE_QUERY.openFromElement(b,b.dataset.jeiKey||b.dataset.lookupKey||b.dataset.lookupFluid||b.dataset.oreItem||b.dataset.oreFluid,'uses',{target:b.dataset.jeiTarget||(b.dataset.oreFluid||b.dataset.lookupFluid?'fluid':'item')});
   });
   host.addEventListener('click',function(e){e.stopPropagation();var b=e.target.closest('button');if(!b||b.disabled)return;var d=b.dataset,c=current();
-   if(root.AE_UI&&AE_UI.jeiAction(e,result&&result.records[0],c&&c.alternatives))return;
+   var crop=activeCrop();
+   if(!crop&&root.AE_UI&&AE_UI.jeiAction(e,result&&result.records[0],c&&c.alternatives))return;
    if(d.oreRecipe)return open({key:d.oreBase,target:'item',mode:'uses',group:d.oreMap,recipeId:d.oreRecipe});
    if(d.oreItem||d.oreFluid)return RECIPE_QUERY.openFromElement(b,d.oreItem||d.oreFluid,'recipes',{target:d.oreFluid?'fluid':'item'});
    if(d.jeiContained)return open({key:d.jeiContained,target:'fluid',mode:'recipes'});
    if(d.jeiCheat){if(!DEVELOPER_MODE.active(S))return;cheating=!cheating;syncDeveloper();return;}
    if(d.jeiKey){if(!b.closest('.jei-search-results,.jei-detail'))return;if(b.closest('.jei-search-results')&&DEVELOPER_MODE.active(S)&&cheating&&d.jeiTarget==='item')return giveItem(d.jeiKey,e.shiftKey);return RECIPE_QUERY.openFromElement(b,d.jeiKey,'recipes',{target:d.jeiTarget});}
-   if(d.jeiToCraft){var entry=result?.records[0];if(entry?.kind==='craft'&&MANUAL_WORKBENCH.acceptsRecipe(entry.recipe))return root.gotoCraftRecipe(entry.recipe);return;}
+   if(d.jeiToCraft){var entry=result?.records[0];if(entry?.kind!=='craft'||!MANUAL_WORKBENCH.acceptsRecipe(entry.recipe))return;
+    var choices={};Object.entries(current().alternatives).forEach(function([slot,key]){
+     if(!slot.startsWith('craft:'))return;
+     var ingredient=alternativeSlot(entry,slot);if(ingredient&&alternatives(ingredient,slot).includes(key))choices[slot.slice(6)]=key;
+    });
+    return root.gotoCraftRecipe(entry.recipe,{choices:choices});
+   }
    if(d.jeiBack)return navigate(+d.jeiBack);
    if(d.jeiMode&&c)return open({key:c.key,target:c.target,mode:d.jeiMode});
-   if(d.jeiGroup&&c){capture();c.group=d.jeiGroup;c.offset=0;c.recipeId=null;c.scroll=0;c.alternatives={};return renderQuery();}
+   if(d.jeiGroup&&c){capture();c.group=d.jeiGroup;c.offset=0;c.orePage=0;c.recipeId=null;c.scroll=0;c.alternatives={};return renderQuery();}
+   if(d.jeiCropSoil&&crop)return JEI_CROPS.toggleSoil(host.querySelector('.jei-detail'),b,cropUi);
+   if(d.jeiCropPage&&crop){
+    c.offset+=Number(d.jeiCropPage);c.recipeId=null;c.scroll=0;JEI_CROPS.select(crop,c);renderDetail();
+    var cropBox=host.querySelector('.jei-detail');cropBox.scrollTop=0;
+    (cropBox.querySelector('[data-jei-crop-page="'+d.jeiCropPage+'"]:enabled')||cropBox.querySelector('[data-jei-crop-page]:enabled'))?.focus({preventScroll:true});
+    remember(c);persist();return;
+   }
+   if(d.oreFlowPage&&c?.group==='ore:flow'){
+    var routes=oreFlowRoutes(c),next=c.orePage+Number(d.oreFlowPage);
+    if(next>=0&&next<routes.length){c.orePage=next;renderDetail();remember(c);persist();}
+    return;
+   }
    if(d.jeiPage&&c){c.offset=(c.offset+ +d.jeiPage+result.total)%result.total;c.recipeId=null;c.scroll=0;c.alternatives={};return renderQuery();}
    if(d.jeiRetry)return renderQuery();
    if(d.jeiVariant)return changeVariant(d.jeiVariant,null,b);
    if(d.jeiAlt)return changeAlternative(d.jeiAlt,b);
    if(d.jeiItemStar&&c)return bookmark(normalize({key:c.key,target:c.target,mode:'recipes'}));
+   if(d.jeiRecipeStar&&crop)return bookmark(cropBookmark(c));
    if(d.jeiRecipeStar&&result?.records[0])return bookmark(recipeBookmark(result.records[0]));
    if(d.jeiSavedTab){J.savedTab=d.jeiSavedTab;renderSaved();return persist();}
    if(d.jeiRemove!=null){J.bookmarks.splice(+d.jeiRemove,1);return bookmarksChanged();}

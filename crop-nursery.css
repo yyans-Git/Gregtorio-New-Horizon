@@ -68,7 +68,7 @@
   outline: 2px solid var(--hi);
   outline-offset: 2px;
 }
-#gregtorio-nursery .gn-bed {
+:is(#gregtorio-nursery,#jei .jei-crop-rack) .gn-bed {
   position: relative;
   isolation: isolate;
   width: 100%;
@@ -79,7 +79,7 @@
 #gregtorio-nursery [data-ground="farmland"] .gn-bed { --earth: #78573e; --edge: #533a2c; }
 #gregtorio-nursery [data-ground="sand"] .gn-bed { --earth: #a08b61; --edge: #766240; }
 #gregtorio-nursery [data-ground="stone"] .gn-bed { --earth: #737b6d; --edge: #4f584c; }
-#gregtorio-nursery .gn-bed::before {
+:is(#gregtorio-nursery,#jei .jei-crop-rack) .gn-bed::before {
   content: "";
   position: absolute;
   inset: auto 9% 3px;
@@ -94,7 +94,7 @@
   box-shadow: none;
 }
 #gregtorio-nursery .gn-sprite,
-#gregtorio-nursery .gn-rack-icon {
+:is(#gregtorio-nursery,#jei .jei-crop-rack) .gn-rack-icon {
   position: absolute;
   left: 50%;
   bottom: 7px;
@@ -108,9 +108,9 @@
   image-rendering: pixelated;
   filter: brightness(1.09) saturate(1.05);
 }
-#gregtorio-nursery .gn-rack-icon { width: min(37px, 76%); height: min(28px, calc(100% - 7px)); color: #d3bf9c; }
-#gregtorio-nursery .gn-rack-icon::before,
-#gregtorio-nursery .gn-rack-icon::after {
+:is(#gregtorio-nursery,#jei .jei-crop-rack) .gn-rack-icon { width: min(37px, 76%); height: min(28px, calc(100% - 7px)); color: #d3bf9c; }
+:is(#gregtorio-nursery,#jei .jei-crop-rack) .gn-rack-icon::before,
+:is(#gregtorio-nursery,#jei .jei-crop-rack) .gn-rack-icon::after {
   content: "";
   position: absolute;
   inset: 16% 16% 8%;
@@ -118,9 +118,9 @@
   border-bottom: 0;
   border-radius: 4px 4px 0 0;
 }
-#gregtorio-nursery .gn-rack-icon[data-double="true"]::before { inset: 11% 11% 20% 25%; color: #a99167; }
+:is(#gregtorio-nursery,#jei .jei-crop-rack) .gn-rack-icon[data-double="true"]::before { inset: 11% 11% 20% 25%; color: #a99167; }
 #gregtorio-nursery .gn-rack-icon:not([data-double="true"])::after { display: none; }
-#gregtorio-nursery .gn-rack-icon::after { inset: 26% 24% 4% 10%; }
+:is(#gregtorio-nursery,#jei .jei-crop-rack) .gn-rack-icon::after { inset: 26% 24% 4% 10%; }
 #gregtorio-nursery .gn-plot-name {
   max-width: 100%;
   white-space: nowrap;

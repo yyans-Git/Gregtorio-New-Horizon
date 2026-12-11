@@ -12,16 +12,18 @@
  var radioMaterials={};Object.keys(raw.radioOres).forEach(function(tag){(C.data.ore[tag]||[]).forEach(function(i){radioMaterials[C.canonicalKey(C.data.items[i].k)]=raw.radioOres[tag];});});Object.keys(raw.radioRods).forEach(function(k){if(C.item(k))radioMaterials[C.canonicalKey(k)]=raw.radioRods[k];});
  MULTIBLOCKS.registerPort(B.key(31030),{type:'catalyst',aux:'catalyst',slots:16});MULTIBLOCKS.registerPort(B.key(12713),{type:'radiation',aux:'radiation',slots:1});
  var shells=['miscutils:gtplusplus.blockspecialcasings.2@0','gregtech:gt.blockcasings2@0','miscutils:gtplusplus.blockspecialcasings.2@1','gregtech:gt.blockcasings4@1','gregtech:gt.blockcasings4@2','gregtech:gt.blockcasings4@0','miscutils:gtplusplus.blockspecialcasings.2@2','miscutils:gtplusplus.blockspecialcasings.2@3'];
+ var plantHatchTier={material:'机械方块',unlimitedAt:9,grade:m=>grade(m,'machine'),applies:s=>!s.aux&&Number.isInteger(s.tier)};
  var plant=B.basic({id:'chemicalplant',name:'埃克森美孚化工厂',meta:998,map:'gtpp.recipe.fluidchemicaleactor',pattern:['sssss','scccs','sppps','smmms','ssCss'],parts:function(v){return [part(shells[Math.min(7,v.shell||0)],92),part('gregtech:gt.blockcasings@'+Math.min(9,v.machine||0),57),part('gregtech:gt.blockcasings5@'+Math.min(4,v.coil||0),27),part('gregtech:gt.blockcasings2@'+(12+Math.min(3,v.pipe||0)),18)];},minCasing:70,defaultPorts:[71,81,51,61,31030],
-  upgrades:[B.variants('shell','主机壳',shells.map(function(k){return GD.items[k]||k;}),function(i){return [part(shells[i],85)];}),B.variants('machine','等级外壳',Array.from({length:10},function(_,i){return DEFS.tagOf(i);}),function(i){return [part('gregtech:gt.blockcasings@'+i,57)];}),B.coilUpgrade(27),B.variants('pipe','工艺管道',['青铜','钢','钛','钨钢'],function(i){return [part('gregtech:gt.blockcasings2@'+(12+i),18)];})],
-  allowed:function(m,f,s){return !s.steamComponent&&['energy','itemIn','itemOut','fluidIn','fluidOut','catalyst'].includes(s.type);},limits:function(m,list){return list.filter(function(p){return MULTIBLOCKS.spec(p.k).type==='catalyst';}).length<=1;},
-  capability:function(m,c,errors){var limit=grade(m,'machine'),port,tier=limit;
-   if(limit<9)for(var installed of MULTIBLOCKS.ports(m)){
+  upgrades:[B.variants('shell','主机壳',shells.map(function(k){return GD.items[k]||k;}),function(i){return [part(shells[i],85)];}),B.variants('machine',plantHatchTier.material,Array.from({length:10},function(_,i){return DEFS.tagOf(i);}),function(i){return [part('gregtech:gt.blockcasings@'+i,57)];}),B.coilUpgrade(27),B.variants('pipe','工艺管道',['青铜','钢','钛','钨钢'],function(i){return [part('gregtech:gt.blockcasings2@'+(12+i),18)];})],
+  allowed:function(m,f,s){return !s.steamComponent&&['energy','itemIn','itemOut','fluidIn','fluidOut','catalyst'].includes(s.type);},limits:function(m,list,plan,issues){return HATCH_RULES.maximum(list,'catalyst',1,issues);},
+  capability:function(m,c,errors){var limit=plantHatchTier.grade(m),port,tier=limit;
+   if(limit<plantHatchTier.unlimitedAt)for(var installed of MULTIBLOCKS.ports(m)){
     var spec=MULTIBLOCKS.spec(installed.k);
-    if(!spec.aux&&spec.tier>tier){port=installed;tier=spec.tier;}
+    if(plantHatchTier.applies(spec)&&spec.tier>tier){port=installed;tier=spec.tier;}
    }
-   if(port)errors.push((GD.items[port.k]||port.k)+'要求等级外壳至少为 '+DEFS.tagOf(Math.min(9,tier)));c.definition={maxParallel:2*(1+grade(m,'pipe'))};c.durationMultiplier=2/(1+grade(m,'coil'));}
+   if(port)errors.push((GD.items[port.k]||port.k)+'需要 '+DEFS.tagOf(Math.min(plantHatchTier.unlimitedAt,tier))+' 或更高等级的'+plantHatchTier.material);c.definition={maxParallel:2*(1+grade(m,'pipe'))};c.durationMultiplier=2/(1+grade(m,'coil'));}
  });
+ plant.hatchTierCap=plantHatchTier;
  plant.materialKey=function(m,c,ch){return ch==='m'?'gregtech:gt.blockcasings@'+grade(m,'machine'):ch==='p'?'gregtech:gt.blockcasings2@'+(12+grade(m,'pipe')):null;};
  plant.recipeRequirements=[{label:'主机壳等级',code:'CAPABILITY',required:function(r){return r.extra&&r.extra.metadata&&r.extra.metadata.chemplant_casing_tier||0;},available:function(m){return grade(m,'shell');}}];
  var catalystLifetime=50;
@@ -39,15 +41,18 @@
   var column=function(p){return Number(p.face.split(',')[0]);};
   var inputs=ports.filter(function(p){return MULTIBLOCKS.spec(p.k).fluidIn;}),outputs=ports.filter(function(p){return MULTIBLOCKS.spec(p.k).fluidOut;});
   var feed=inputs.filter(function(p){return column(p)!==2;});
-  if(!inputs.some(function(p){return column(p)===2;}))errors.push('中间缺少裂化介质输入仓');
-  if(!feed.length)errors.push('一端缺少原料输入仓');
-  if(!outputs.length)errors.push('另一端缺少产物输出仓');
+  if(!inputs.some(function(p){return column(p)===2;}))STRUCTURE_CORE.addIssue(errors,'missing','中间缺少裂化介质输入仓');
+  if(!feed.length)STRUCTURE_CORE.addIssue(errors,'missing','一端缺少原料输入仓');
+  if(!outputs.length)STRUCTURE_CORE.addIssue(errors,'missing','另一端缺少产物输出仓');
   if(feed.some(function(p){return outputs.some(function(out){return column(p)===column(out);});}))errors.push('原料输入仓和产物输出仓需要分装在两端');
  };
  cracker.portChoices=function(m,k,choices){var spec=MULTIBLOCKS.spec(k),inputs=B.counted(m,'fluidIn'),end=inputs.find(function(p){return +p.face.split(',')[0]!==2;});if(spec.type==='fluidIn'){var wanted=end?2:0;return choices.slice().sort(function(a,b){return Number(b.x===wanted)-Number(a.x===wanted);});}if(spec.type==='fluidOut'&&end){var wanted=4-(+end.face.split(',')[0]);return choices.slice().sort(function(a,b){return Number(b.x===wanted)-Number(a.x===wanted);});}return choices;};
  cracker.fluidPlan=function(m,needs){var next=copy(m.tanksIn),consumed=[];for(var i=0;i<needs.length;i++){var p=needs[i],left=p.mb;for(var t=0;t<next.length&&left;t++){var owner=MULTIBLOCKS.members(m,'tanksIn')[t];if(!owner)continue;var middle=+owner.face.split(',')[0]===2;if(middle!==(i===1))continue;var tank=next[t];if(!tank||tank.f!==p.f)continue;var n=Math.min(left,tank.mb);left-=n;tank.mb-=n;if(!tank.mb)next[t]=null;}if(left)return null;consumed.push(copy(p));}return {tanks:next,consumed:consumed};};
  var vat=B.basic({id:'biovat',name:'细菌培养缸',meta:12712,map:'bw.recipe.BacteriaVat',pattern:['sssss','sgggs','sgggs','ssCss'],parts:function(v){return [part('gregtech:gt.blockcasings4@1',49),part(glassKeys[Math.min(5,v.glass||0)],32)];},minCasing:19,defaultPorts:[71,81,51,61],upgrades:[glasses(32)],definition:{behavior:'biovat_processor',maxParallel:1,inputIsolationFixed:false,instanceSlots:{culture:{ids:['bartworks:BioLabParts'],policy:'bio_culture',label:'菌种培养皿'}},uiPanels:['biovat_culture']},
-  allowed:function(m,f,s){return !s.steamComponent&&['energy','itemIn','itemOut','fluidIn','fluidOut','radiation'].includes(s.type);},limits:function(m,list){return list.filter(function(p){return HATCH_RULES.has(MULTIBLOCKS.spec(p.k),'fluidOut');}).length<=1&&list.filter(function(p){return MULTIBLOCKS.spec(p.k).type==='radiation';}).length<=1;},
+  allowed:function(m,f,s){return !s.steamComponent&&['energy','itemIn','itemOut','fluidIn','fluidOut','radiation'].includes(s.type);},limits:function(m,list,plan,issues){
+   var output=HATCH_RULES.maximum(list,'fluidOut',1,issues),radiation=HATCH_RULES.maximum(list,'radiation',1,issues);
+   return output&&radiation;
+  },
   portRequirements:{fluidOut:{min:1,max:1}}
  });
  vat.materialKey=function(m,c,ch){return ch==='g'?glassKeys[grade(m,'glass')]:null;};

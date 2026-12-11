@@ -47,6 +47,16 @@
   p.dimensions=[{key:'model',label:'规格',min:0,max:5,initial:0,choices:models.map(function(s,i){return [i,s[0]+'×'+s[0]+'×'+s[1]+' 锅炉层'];})},{key:'pressure',label:'压力',min:0,max:1,initial:0,choices:[[0,'低压'],[1,'高压']]}];p.help='尺寸和压力部署后固定；燃烧室接水与燃料，其余锅炉方块输出蒸汽。';p.plan=function(m){return boilerPlan(m);};p.instance=boilerInstance;p.endpoint=boilerEndpoint;p.networkViews=boilerViews;p.autoOutput=function(m,x,y,side,kind){return kind==='fluid'&&MULTIBLOCKS.localFace(m,x,y,side).y<MULTIBLOCKS.shape(m).h-1;};p.bodyHtml=boilerBody;p.onDisassemble=function(m){['rcHeat','rcCycle','rcBurning','rcFuelCredit','rcWaterFraction'].forEach(function(k){delete m[k];});};
  });
  function heat(m){return Number.isFinite(m.rcHeat)?m.rcHeat:20;}function cool(m){var s=shapeSize(m),max=s.high?1000:500;var next=Math.max(20,heat(m)-(.05+heat(m)/max*.15)/s.count);m.rcHeat=next;return next;}
+ function heatFuelCost(s,temperature){
+  var max=s.high?1000:500;
+  return (8-s.count*8*.0125+.8*Math.min(temperature/500,1)+4*(max/1000))*s.count;
+ }
+ function boilerFuelTime(m,S){
+  var credit=m.job?.rcBurn??m.rcFuelCredit??0;
+  if(!(credit>0))return 0;
+  var size=shapeSize(m),period=GAME_TIME.ticks(S,size.high?8:16);
+  return Math.floor(credit/heatFuelCost(size,heat(m)))*period;
+ }
  var boilerFuelRecipe='native:rcboiler:fuel';
  function bankBoilerFuel(m){
   if(!m.job)return;
@@ -107,16 +117,25 @@
    var tankFull=!steam&&m.tanksOut[0]?.mb>=ctx.definition.fluidOutputTanks[0]&&!MULTIBLOCK_OUTPUT.mode(m).fluid;
    if(!output||tankFull){cool(m);return fail(m,'FLUID_OUTPUT','等待排汽');}
    if(water&&(!m.tanksIn[0]||m.tanksIn[0].f!=='water'||m.tanksIn[0].mb<water)){cool(m);return fail(m,'NO_WATER_HOT','锅炉缺水，安全停机；补水后手动开机');}
-   var needed=(8-s.count*8*.0125+.8*Math.min(current/500,1)+4*(max/1000))*s.count;
+   var needed=heatFuelCost(s,current);
    var credit=m.job?(m.job.rcBurn||0):(m.rcFuelCredit||0),added=0;
    if(credit<needed&&MACHINE_CONTROL.allowed(m,ctx.definition))added=refillBoiler(m,needed-credit,ctx.definition);
-   if(credit<needed&&!added){m.rcBurning=false;cool(m);bankBoilerFuel(m);return fail(m,'FUEL','RC锅炉需要燃料');}
-   if(m.job){m.job.rcBurn+=added;m.job.durationTicks+=added;}
-   else{m.job=boilerFuelJob(credit+added);m.rcFuelCredit=0;}
-   m.job.rcBurn-=needed;m.job.progressTicks+=needed;m.job.inputs=[];m.job.fluidInputs=[];m.rcBurning=true;m.rcCycle=0;
+   m.rcBurning=credit+added>=needed;
+   if(m.rcBurning){
+    if(m.job){m.job.rcBurn+=added;m.job.durationTicks+=added;}
+    else{m.job=boilerFuelJob(credit+added);m.rcFuelCredit=0;}
+    m.job.rcBurn-=needed;m.job.progressTicks+=needed;m.job.inputs=[];m.job.fluidInputs=[];
+   }else{
+    bankBoilerFuel(m);
+    if(current<100){cool(m);return fail(m,'FUEL','RC锅炉需要燃料');}
+   }
+   m.rcCycle=0;
    if(water){m.tanksIn[0].mb-=water;if(!m.tanksIn[0].mb)m.tanksIn[0]=null;m.tanksOut=output;m.rcSteamProduced=(m.rcSteamProduced||0)+steam;m.rcWaterUsed=(m.rcWaterUsed||0)+water;}m.rcWaterFraction=fraction-water;
   }
-  if(m.rcBurning){m.rcHeat=fast?max:Math.min(max,current+(.05+(max-current)/max*.15)/s.count);}else cool(m);m.status={code:heat(m)>=100?'BOILING':'HEATING',text:heat(m).toFixed(1)+'°C，'+(s.high?'高压':'低压')};return true;
+  if(m.rcBurning){m.rcHeat=fast?max:Math.min(max,current+(.05+(max-current)/max*.15)/s.count);}else cool(m);
+  var hot=heat(m)>=100;
+  var status=hot?(m.rcBurning?'BOILING':'RESIDUAL_STEAM'):(m.rcBurning?'HEATING':'FUEL');
+  m.status={code:status,text:heat(m).toFixed(1)+'°C，'+(m.rcBurning?(s.high?'高压':'低压'):hot?'余热产汽':'等待燃料')};return true;
  }});
- root.RC_MACHINES={ovenKey:ovenKey,advancedKey:advancedKey,boilerSize:shapeSize,boilerHeat:heat,models:models,blastFuel:blastFuel,migrateAdvancedFuelSlot:migrateAdvancedFuelSlot,migrateBoilerFuelWait:migrateBoilerFuelWait};DEFS.rebuild();
+ root.RC_MACHINES={ovenKey:ovenKey,advancedKey:advancedKey,boilerSize:shapeSize,boilerHeat:heat,boilerFuelTime:boilerFuelTime,models:models,blastFuel:blastFuel,migrateAdvancedFuelSlot:migrateAdvancedFuelSlot,migrateBoilerFuelWait:migrateBoilerFuelWait};DEFS.rebuild();
 })(typeof window!=='undefined'?window:globalThis);

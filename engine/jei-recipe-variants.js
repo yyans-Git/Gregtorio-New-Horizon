@@ -27,12 +27,14 @@
   return source?.material===form.material&&directForms[form.form]?.includes(source.form)?1:0;
  }
  function orderedIngredients(keys,product){
-  if(keys.length<2||!product)return keys;
-  var form=itemForm(product);
-  if(!form)return keys;
-  var ranks=keys.map(function(key){return sourceRank(key,product,form);});
-  if(ranks.every(function(rank,i){return !i||ranks[i-1]>=rank;}))return keys;
-  return keys.map(function(key,i){return {key:key,rank:ranks[i]};}).sort(function(a,b){return b.rank-a.rank;}).map(function(row){return row.key;});
+  var form=product&&itemForm(product);
+  if(form&&keys.length>1){
+   var ranks=keys.map(function(key){return sourceRank(key,product,form);});
+   if(!ranks.every(function(rank,i){return !i||ranks[i-1]>=rank;})){
+    keys=keys.map(function(key,i){return {key:key,rank:ranks[i]};}).sort(function(a,b){return b.rank-a.rank;}).map(function(row){return row.key;});
+   }
+  }
+  return CONTENT.preferIron(keys,key=>[key]);
  }
  function bestRank(keys,product,form){
   var rank=0;
@@ -134,6 +136,11 @@
     if(!optionIndex.has(signature)){optionIndex.set(signature,options.length);options.push(option);}
     yield;
    }
+   var preferred=CONTENT.preferIron(options,option=>option);
+   if(preferred!==options){
+    options=preferred;
+    optionIndex=new Map(options.map((option,i)=>[JSON.stringify(option),i]));
+   }
    var slots=positions.map(function(i){return columns[i];});
    var axis={positions:positions,slots:slots,options:options,index:optionIndex,
     pick:options.length>12||slots.some(function(slot){return slot.target!==slots[0].target;})||
@@ -206,6 +213,7 @@
     }
     bucket.sort(function(a,b){return b.rank-a.rank;});
    }
+   bucket=CONTENT.preferIron(bucket,row=>row.values);
    var controls=yield* buildPage(bucket,optionKeys,output);
    if(!controls)continue;
    var page={id:bucket[0].id,variants:controls};

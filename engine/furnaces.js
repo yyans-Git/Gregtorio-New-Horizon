@@ -1,5 +1,5 @@
 (function(root){
- 'use strict';var recipes={},wild={};GD.furnace.forEach(function(r){if(!recipes[r.in])recipes[r.in]=r;var item=CONTENT.item(r.in);if(item&&item.meta===32767)wild[item.id]=r;});
+ 'use strict';var recipes={},wild={};GD.furnace.forEach(function(r){if(FARM_CLEANUP.retired(r.in)||FARM_CLEANUP.retired(r.out))return;if(!recipes[r.in])recipes[r.in]=r;var item=CONTENT.item(r.in);if(item&&item.meta===32767)wild[item.id]=r;});
  function find(k){k=CONTENT.canonicalKey(k);var item=CONTENT.item(k);return recipes[k]||(item&&wild[item.id])||null;}
  function fuelTicks(k){var p=root.NATIVE_RULES&&root.NATIVE_RULES.properties(k);if(p&&p.verified)return p.burn;var base=CONTENT.baseKey(k),tag=CONTENT.tag(k)||'';if(root.BURN_TICKS[base])return root.BURN_TICKS[base];if(/Lignite/.test(tag))return 400;if(/Coke/.test(tag))return 3200;if(/Coal|Charcoal/.test(tag))return 1600;return 0;}
  function fuelSlotLimit(k){return CONTENT.canonicalKey(k)==='minecraft:lava_bucket@0'?1:Infinity;}

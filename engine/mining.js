@@ -78,7 +78,7 @@
   for(var guard=0;guard<5000&&v.left>0&&(a.target==null||(a.done||0)+receipts.length<a.target);guard++){
    var rng={randomState:a.randomState},selected=choose(candidates,stock,rng);
    var period=hooks.duration?hooks.duration(pick.inst,selected.key):duration(S,pick.inst,selected.key);if(root.GAME_TIME&&GAME_TIME.oneTick(S))a.prog=period;a.period=period;if(a.prog+1e-9<period)break;
-   var result=COMMANDS.exchange(S,[],[drop(selected.key,v.dim)],{collection:true});if(!result.ok){a.blocked=result.code;break;}
+   var result=COMMANDS.exchange(S,[],[drop(selected.key,v.dim)],{collection:true,drops:true});if(!result.ok){a.blocked=result.code;break;}
    a.randomState=rng.randomState;
    stock[selected.key]--;v.left--;a.prog=Math.max(0,a.prog-period);receipts.push(result);
    if(!stock[selected.key]){

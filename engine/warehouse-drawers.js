@@ -85,6 +85,12 @@
         break;
       }
     }
+    const result = deployFrom(S, source, item);
+    if (result.ok && source === hand && ITEM_TRANSFER.count(item) === 1) S.itemCursor = null;
+    return result;
+  }
+
+  function deployFrom(S, source, item = source?.get()) {
     if (!item || item.k !== drawerItem) return { ok: false, code: 'ITEM' };
     const count = ITEM_TRANSFER.count(item);
     if (!Number.isSafeInteger(count) || count < 1 || item.entityUid && count !== 1) {
@@ -96,15 +102,14 @@
     m.drawerOneStack = false;
     m.voidOverflow = false;
     source.set(count === 1 ? null : { k: drawerItem, n: count-1 });
-    if (source === hand && count === 1) S.itemCursor = null;
     changeOrder(S, order(S).concat(m.uid));
     return placed;
   }
 
-  function remove(S, uid) {
+  function remove(S, uid, options) {
     const uids = order(S);
     if (!uids.includes(uid)) return { ok: false, code: 'TARGET' };
-    const result = ENTITIES.pack(S, uid);
+    const result = ENTITIES.pack(S, uid, options);
     if (result.ok) changeOrder(S, uids.filter(value => value !== uid));
     return result;
   }
@@ -155,6 +160,36 @@
         for (const [drawer, stack] of contents) setStack(S, drawer, stack);
       }
     };
+  }
+
+  function organize(S, sources) {
+    const destinations = new Map();
+    for (const m of list(S)) {
+      const stack = stored(m);
+      if (!stack || !available(m, stack)) continue;
+      const key = CONTENT.canonicalKey(stack.k);
+      if (!destinations.has(key)) destinations.set(key, { drawers: [], index: 0 });
+      destinations.get(key).drawers.push(m);
+    }
+    const totals = new Map();
+    if (!destinations.size) return totals;
+    for (const { stack, ref } of sources) {
+      if (!canStore(stack)) continue;
+      const key = CONTENT.canonicalKey(stack.k);
+      const row = destinations.get(key);
+      if (!row) continue;
+      let left = ITEM_TRANSFER.count(stack);
+      while (left > 0 && row.index < row.drawers.length) {
+        const m = row.drawers[row.index];
+        const result = ITEM_TRANSFER.move(S, ref, reference(m), { swap: false, n: left });
+        if (!result.ok || !available(m, stack)) row.index++;
+        if (result.ok) {
+          left -= result.moved;
+          totals.set(key, (totals.get(key) || 0) + result.moved);
+        }
+      }
+    }
+    return totals;
   }
 
   function contentsKey(machine) {
@@ -278,6 +313,6 @@
 
   STATE_SCHEMA.register('warehouse-drawers', ['warehouseDrawers']);
   SAVE_MIGRATIONS.register('warehouse-drawers', { steps:[migrate], validate });
-  root.WAREHOUSE_DRAWERS = { drawerItem, stackCount, isDrawer, stored, canStore, capacity, configure, deploy, remove, list,
+  root.WAREHOUSE_DRAWERS = { drawerItem, stackCount, isDrawer, stored, canStore, capacity, configure, deploy, deployFrom, remove, list, organize,
     revision: S => revisions.get(order(S)) || order(S), reference, targets, available, collectionPlan, contentsKey, packedContentsKey };
 })(typeof window !== 'undefined' ? window : globalThis);

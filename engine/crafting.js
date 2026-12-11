@@ -13,14 +13,24 @@
   options=options||{};var self=this,h=this.hooks;
   if(!recipe||!recipe.slots.length)return{ok:false,code:'RECIPE'};
   if(options.bindings&&(!storages[0]||!recipe.slots.every(function(_,i){return Number.isInteger(options.bindings[i])&&options.bindings[i]>=0&&options.bindings[i]<storages[0].length;})))return{ok:false,code:'RECIPE'};
-  if(root.CONTENT_SCOPE&&!root.CONTENT_SCOPE.recipeAllowed(recipe))return{ok:false,code:'CONTENT_SCOPE'};
-  if(recipe.research&&!(options.state&&options.state.mechanisms&&options.state.mechanisms.knowledge&&options.state.mechanisms.knowledge[recipe.research]))return{ok:false,code:'RESEARCH'};
-  if(recipe.station&&(!options.station||options.station.id!==recipe.station))return{ok:false,code:'STATION'};
-  var grid=options.station||{width:3,height:3,maxSlots:9};
-  if(recipe.width>grid.width||recipe.height>grid.height||recipe.slots.length>grid.maxSlots)return{ok:false,code:'LARGE_GRID'};
-  if(!recipe.station&&options.bench===false&&(recipe.width>2||recipe.height>2||recipe.slots.length>4))return{ok:false,code:'WORKBENCH'};
-  var stacks=[],positions=[];
-  if(root.CRAFT_TOOLS)(options.checkOnly&&options.orderedStock||CRAFT_TOOLS.ordered(storages,tools)).forEach(function(e){stacks.push(options.checkOnly?e.stack:TX.clone(e.stack));positions.push(e.position);});
+  if(!options.inspectSlots){
+   if(root.CONTENT_SCOPE&&!root.CONTENT_SCOPE.recipeAllowed(recipe))return{ok:false,code:'CONTENT_SCOPE'};
+   if(recipe.research&&!(options.state&&options.state.mechanisms&&options.state.mechanisms.knowledge&&options.state.mechanisms.knowledge[recipe.research]))return{ok:false,code:'RESEARCH'};
+   if(recipe.station&&(!options.station||options.station.id!==recipe.station))return{ok:false,code:'STATION'};
+   var grid=options.station||{width:3,height:3,maxSlots:9};
+   if(recipe.width>grid.width||recipe.height>grid.height||recipe.slots.length>grid.maxSlots)return{ok:false,code:'LARGE_GRID'};
+   if(!recipe.station&&options.bench===false&&(recipe.width>2||recipe.height>2||recipe.slots.length>4))return{ok:false,code:'WORKBENCH'};
+  }
+  var readOnly=options.checkOnly||options.inspectSlots,stacks=[],positions=[];
+  if(root.CRAFT_TOOLS){
+   var entries=readOnly&&options.orderedStock||CRAFT_TOOLS.ordered(storages,tools);
+   if(options.preferStack){
+    var preferred=[],other=[];
+    entries.forEach(function(e){(options.preferStack(e.stack)?preferred:other).push(e);});
+    entries=preferred.concat(other);
+   }
+   entries.forEach(function(e){stacks.push(e.stack);positions.push(e.position);});
+  }
   else {storages.forEach(function(arr,box){arr.forEach(function(s,slot){if(s){stacks.push(TX.clone(s));positions.push({box:box,slot:slot});}});});
   Object.keys(tools||{}).forEach(function(id){if(tools[id]){stacks.push(TX.clone(tools[id]));positions.push({tool:id});}});}
   var reqs=recipe.slots.map(function(alts,i){var kind=self.slotKind(alts);return{alternatives:alts,n:1,consumed:!kind.retained&&!((recipe.flags||{}).nonConsumedSlots||[]).includes(i),tool:kind.tool,binding:options.bindings&&options.bindings[i]};});
@@ -30,12 +40,25 @@
    if(r.binding!=null){var at=locations.get(s);if(!at||at.box!==0||at.slot!==r.binding)return false;}
    if(s.entityUid)return false;var pos=locations.get(s);if(pos&&options.toolOnlyBoxes&&options.toolOnlyBoxes.includes(pos.box)&&(r.consumed||!r.tool||!root.CRAFT_TOOLS||!CRAFT_TOOLS.rule(s.k).containerTool))return false;
    if(r.tool)return root.CRAFT_TOOLS?CRAFT_TOOLS.accepts(r.alternatives,s):r.alternatives.some(function(k){return self.content.matches(k,s.k,{ignoreNBT:true});});
-   if(root.CRAFT_TOOLS&&self.content===root.CONTENT)return CRAFT_TOOLS.matchesIngredient(r.alternatives,s.k);
+   if(root.CRAFT_TOOLS&&self.content===root.CONTENT)
+    return (options.matchIngredient||CRAFT_TOOLS.matchesIngredient)(r.alternatives,s.k);
    return r.alternatives.some(function(k){return self.content.matches(k,s.k);});
   }
+  if(options.inspectSlots){
+   var slots=Array(reqs.length).fill(null);
+   TX.ingredientAllocation(stacks,reqs,accepts).forEach(function(row){
+    var key=stacks[row.slot].k,r=reqs[row.requirement];
+    slots[row.requirement]={key:key,retained:!r.consumed&&(!r.tool||!root.CRAFT_TOOLS||!!CRAFT_TOOLS.rule(key).containerTool)};
+   });
+   return{slots:slots};
+  }
   if(options.checkOnly)return TX.hasIngredients(stacks,reqs,accepts)?{ok:true}:{ok:false,code:'INPUT'};
-  var plan=TX.planIngredients(stacks,reqs,accepts);
-  if(!plan)return{ok:false,code:'INPUT'};
+  var plan=options.explainInput?TX.explainIngredients(stacks,reqs,accepts):TX.planIngredients(stacks,reqs,accepts);
+  if(!plan||Array.isArray(plan)){
+   var failure={ok:false,code:'INPUT'};
+   if(options.explainInput)failure.input={stacks:stacks,requirements:reqs,accepts:accepts,missing:plan};
+   return failure;
+  }
   plan.allocations.forEach(function(a){var r=reqs[a.requirement];if(!r.consumed&&r.tool&&root.CRAFT_TOOLS&&!CRAFT_TOOLS.rule(stacks[a.slot].k).containerTool)a.consumed=true;});
   plan.consumed=plan.allocations.filter(function(a){return a.consumed;}).map(function(a){return Object.assign({},stacks[a.slot],{n:a.n});});
   var next=storages.map(TX.clone),nextTools=TX.clone(tools||{});

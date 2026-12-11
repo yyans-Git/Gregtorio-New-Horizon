@@ -30,7 +30,7 @@
    if(!button||!host.contains(button)||selection===button.dataset.worldMapRegion)return;
    selection=button.dataset.worldMapRegion;
    updateSelection();
-   selectionCallback?.();
+   selectionCallback?.(selection);
   });
   document.getElementById('world-actions-close').addEventListener('click',()=>{
    const previous=buttons.get(selection);

@@ -10,25 +10,8 @@
  function fluid(f,mb,cls,size,tip,wrap){tip=tip||(GD.fluids[f]||f)+(mb!=null?' '+mb+' mB':'');return '<button type="button" class="ore-slot fluid '+(cls||'')+'" data-ore-fluid="'+E(f)+'" data-lookup-fluid="'+E(f)+'" data-tip="'+E(tip)+'" aria-label="'+E(tip)+'">'+flowIcon(FLUID_PRESENTATION.html(f,size||30),wrap)+'</button>';}
  function choose(id){if(!ORE_GUIDE.get(id))return;U.material=id;paintResults();detail();persist();}
  function paintResults(){var rows=ORE_GUIDE.search(U.search),list=host.querySelector('.ore-results'),scroll=list.scrollTop;UI_KIT.patch(list,rows.map(function(m){return '<button type="button" data-ore-select="'+E(m.id)+'" class="'+(m.id===U.material?'on':'')+'" data-tip="'+E(m.name)+'" aria-label="'+E(m.name)+'">'+iconOrText(m.k,30)+'</button>';}).join(''));list.scrollTop=scroll;host.querySelector('.ore-count').textContent=rows.length+' 种矿物';}
- var DIM_CODES=null;
- function dimCodes(){
-  if(DIM_CODES)return DIM_CODES;
-  DIM_CODES={};
-  Object.keys(GD.items||{}).forEach(function(k){
-   var hit=/^gtneioreplugin:blockDimensionDisplay_(.+?)@/.exec(k);if(!hit)return;
-   var name=String(GD.items[k]||'').replace(/^T\d+:\s*/,'');
-   if(name&&!DIM_CODES[name])DIM_CODES[name]={code:hit[1],tier:/^T(\d+):/.exec(String(GD.items[k]))?Number(/^T(\d+):/.exec(String(GD.items[k]))[1]):null};
-  });
-  return DIM_CODES;
- }
- function dimInfo(id){
-  var faces=(root.GD&&GD.dimensionFaces)||{},codes=dimCodes(),name=dimName(id),hit=codes[name];
-  var code=hit?hit.code:(id==='overworld'?'Ow':id==='nether'?'Ne':id==='twilight'?'TF':id==='end'?'ED':null);
-  var src=code&&faces[code];
-  return {name:name,tier:hit?hit.tier:null,src:src||faces._unknown||null};
- }
  function dimChip(id){
-  var d=dimInfo(id),tag=d.tier==null?'':'T'+d.tier;
+  var d=ORE_GUIDE.dimension(id),tag=d.tier==null?'':'T'+d.tier;
   return '<span class="ore-dim">'+(d.src?'<img class="ore-dim-face" src="'+E(d.src)+'" alt="">':'')+
    '<span class="ore-dim-text"><b>'+E(d.name)+'</b>'+(tag?'<em>'+tag+'</em>':'')+'</span></span>';
  }
@@ -115,42 +98,50 @@
   }
   return pieces.join(' ');
  }
- function compactFlowHtml(d){
-  function slot(entry,inTray){
-   var p=entry.p,role=entry.role,cls='ore-native-slot'+(role==='source'?' ore-big':'');
-   var tip=p.target==='fluid'?(GD.fluids[p.key]||p.key):label(p.key);
-   var content=p.target==='fluid'?fluid(p.key,p.amount,cls,20,tip,true):item(p.key,p.amount,p.chance,cls,20,tip,true);
-   return '<div class="ore-native-cell" data-ore-role="'+role+'"'+(inTray?'':' style="'+flowPosition(entry.x,entry.y)+'"')+'>'+content+'</div>';
-  }
+ function compactFlowLayout(d){
   var inputs=d.inputs.map(function(p){return {p:p,x:p.x,y:p.y,role:'source'};});
   var groups=new Map(d.groups.map(function(g){return [g.id,flowGroup(g)];}));
   var machines=d.machines.map(function(p){
    var spec=ORE_GUIDE.diagramLayouts[p.stage],dir=spec.dir||1;
    var delta=p.stage==='pureCentrifuge'||p.stage==='sift'?0:dir<0?4:-4;
-   return Object.assign({},p,{y:p.y+delta});
+   return Object.assign({},p,{y:p.y+delta,key:machineKey(p.map)});
   });
   var obstacles=inputs.concat(machines).map(function(node){return flowBounds([node]);});
   for(var group of groups.values()){
    obstacles.push(flowBounds(group.slots));
    if(group.reagent)obstacles.push(flowBounds([group.reagent]));
   }
+  var wires=[];
   function wire(points,arrow,stage,style,inlet){
    var shape=flowPieces(points,obstacles);
-   return shape?'<path data-ore-wire="'+E(stage||'entry')+'"'+(style?' class="'+style+'"':'')+
-    (inlet?' data-ore-inlet="'+E(inlet)+'"':'')+' d="'+shape+'"'+
-    (arrow?' marker-end="url(#jei-ore-arrow)"':'')+'/>':'';
+   if(shape)wires.push({shape:shape,arrow:arrow,stage:stage,style:style,inlet:inlet});
   }
-  var paths=d.paths.map(function(p){
+  d.paths.forEach(function(p){
    var points=p.points.map(flowPoint),group=groups.get(p.stage);
    if(p.arrow&&group&&!p.inlet)points[points.length-1]=flowPoint(group.target);
-   return wire(points,p.arrow,p.stage,null,p.inlet);
-  }).join('');
+   wire(points,p.arrow,p.stage,null,p.inlet);
+  });
   machines.forEach(function(m){
    var reagent=groups.get(m.stage)?.reagent;
    if(!reagent)return;
    var start=flowPoint(reagent),end=flowPoint(m),lane=start[0]+(m.stage==='mercury'?15:14);
-   paths+=wire([start,[lane,start[1]],[lane,end[1]],end],false,m.stage,'ore-flow-reagent-wire');
+   wire([start,[lane,start[1]],[lane,end[1]],end],false,m.stage,'ore-flow-reagent-wire');
   });
+  return {view:flowView,inputs:inputs,groups:groups,machines:machines,wires:wires,slotSize:22.5,slotPitch:24};
+ }
+ function compactFlowHtml(d){
+  var layout=compactFlowLayout(d),inputs=layout.inputs,groups=layout.groups,machines=layout.machines;
+  var paths=layout.wires.map(function(w){
+   return '<path data-ore-wire="'+E(w.stage||'entry')+'"'+(w.style?' class="'+w.style+'"':'')+
+    (w.inlet?' data-ore-inlet="'+E(w.inlet)+'"':'')+' d="'+w.shape+'"'+
+    (w.arrow?' marker-end="url(#jei-ore-arrow)"':'')+'/>';
+  }).join('');
+  function slot(entry,inTray){
+   var p=entry.p,role=entry.role,cls='ore-native-slot'+(role==='source'?' ore-big':'');
+   var tip=p.target==='fluid'?(GD.fluids[p.key]||p.key):label(p.key);
+   var content=p.target==='fluid'?fluid(p.key,p.amount,cls,20,tip,true):item(p.key,p.amount,p.chance,cls,20,tip,true);
+   return '<div class="ore-native-cell" data-ore-role="'+role+'"'+(inTray?'':' style="'+flowPosition(entry.x,entry.y)+'"')+'>'+content+'</div>';
+  }
   var outputs=Array.from(groups,function(entry){
    var id=entry[0],g=entry[1];
    var products=g.up&&g.columns===1?g.slots.slice().reverse():g.slots;
@@ -160,7 +151,7 @@
   }).join('');
   var equipment=machines.map(function(p){
    var info=JEI.groupInfo(p.map),tip=info.name+'，'+p.recipe.eut+' EU/t，'+p.recipe.durationTicks/20+' s';
-   return '<button type="button" class="ore-native-machine" style="'+flowPosition(p.x,p.y)+'" data-ore-recipe="'+E(p.recipe.id)+'" data-ore-base="'+E(p.recipe.in[0].k)+'" data-ore-map="'+E(p.map)+'" data-tip="'+E(tip)+'" aria-label="'+E(info.name)+'">'+flowIcon(iconOrText(machineKey(p.map),20),true)+'</button>';
+   return '<button type="button" class="ore-native-machine" style="'+flowPosition(p.x,p.y)+'" data-ore-recipe="'+E(p.recipe.id)+'" data-ore-base="'+E(p.recipe.in[0].k)+'" data-ore-map="'+E(p.map)+'" data-tip="'+E(tip)+'" aria-label="'+E(info.name)+'">'+flowIcon(iconOrText(p.key,20),true)+'</button>';
   }).join('');
   return '<div class="ore-native ore-native-compact" style="--ore-drawing-width:'+flowView.width+';--ore-drawing-height:'+flowView.height+'" aria-label="'+E(d.material.name)+'加工流程"><svg viewBox="'+[flowView.x,flowView.y,flowView.width,flowView.height].join(' ')+'" preserveAspectRatio="none" aria-hidden="true"><defs><marker id="jei-ore-arrow" markerUnits="userSpaceOnUse" markerWidth="5" markerHeight="6.5" refX="5" refY="3.25" orient="auto"><path d="M0,0 L5,3.25 L0,6.5 Z"/></marker></defs><g>'+paths+'</g></svg>'+inputs.map(function(p){return slot(p);}).join('')+outputs+equipment+'</div>';
  }
@@ -182,5 +173,5 @@
   observer.observe(host.querySelector('.ore-body'));
  }
  function show(){if(!host)return;paintResults();if(!ORE_GUIDE.get(U.material)){var first=ORE_GUIDE.search(U.search)[0];if(first)return choose(first.id);}detail();}
- root.ORE_GUIDE_UI={flowHtml:flowHtml,sourceHtml:sourceHtml,init:init,show:show};
+ root.ORE_GUIDE_UI={flowHtml:flowHtml,flowLayout:compactFlowLayout,sourceHtml:sourceHtml,init:init,show:show};
 })(typeof window!=='undefined'?window:globalThis);

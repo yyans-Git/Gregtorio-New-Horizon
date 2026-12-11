@@ -28,7 +28,7 @@
  var mill=add({id:'isamill',meta:31027,map:'gtpp.recipe.oremill',pattern:['ppp','srs','srs','srs','srs','srs','sCs'],
   parts:function(){return [part('miscutils:gtplusplus.blockcasings.5@0',49),part('miscutils:gtplusplus.blockcasings.5@1',8),part('miscutils:gtplusplus.blockcasings.5@2',5)];},minCasing:40,muffler:true,defaultPorts:[71,81,31029],
   allowed:function(m,f,s){return electrical(m,f,s)||s.type==='milling';},
-  limits:function(m,list){return list.filter(function(p){return MULTIBLOCKS.spec(p.k).type==='milling';}).length<=1;},
+  limits:function(m,list,plan,issues){return HATCH_RULES.maximum(list,'milling',1,issues);},
   materialKey:function(m,c,ch){return ch==='p'?'miscutils:gtplusplus.blockcasings.5@1':ch==='r'?'miscutils:gtplusplus.blockcasings.5@2':null;},
   definition:{perfectOverclock:true}});
  mill.portRequirements={milling:{min:1,max:1}};

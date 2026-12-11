@@ -86,7 +86,7 @@
  var profile={id:'ordered_distributor',name:'分料器',key:D.key,fields:['length'],dimensions:[{key:'length',label:'分料位置',min:1,max:D.maxPositions,initial:1}],upgrades:[],
   build:function(v){return {parts:[{k:D.casing,n:v.length||1}]};},casingKeys:function(){return[D.casing];},portReplacesCasing:function(){return false;},
   visualPattern:function(m){return ['C'].concat(Array(length(m)).fill('s'));},controllerIcon:'modicons/distributor/controller.svg',
-  checkPortLayout:function(m,ports,errors){if(!ports.length)errors.push('装一个输出总线、输出仓或输出总成');},
+  checkPortLayout:function(m,ports,errors){if(!ports.length)STRUCTURE_CORE.addIssue(errors,'missing','装一个输出总线、输出仓或输出总成');},
   portNumber:function(m,p){var outputs=orderedOutputs(m),labels=['第 '+segment(p.face)+' 段'];
    var item=outputs.items.indexOf(p),fluid=outputs.fluids.indexOf(p);
    if(item>=0)labels.push('物品 '+(item+1));if(fluid>=0)labels.push('流体 '+(fluid+1));
@@ -94,7 +94,16 @@
   },
   materialKey:function(m,c,ch){return ch==='C'?null:D.casing;},
   allowedFace:function(m,f,s){return f.y>0&&(f.side===1||f.side===3)&&!s.me&&!s.steamComponent&&['itemOut','fluidOut'].includes(s.type);},
-  limits:function(m,list){var positions=new Set();for(var p of list){var i=+p.face.split(',')[1],s=MULTIBLOCKS.spec(p.k);for(var kind of ['itemOut','fluidOut'])if(s[kind]){var id=i+':'+kind;if(positions.has(id))return false;positions.add(id);}}return true;},
+  limits:function(m,list,plan,issues){
+   var positions=new Map(),valid=true;
+   for(var p of list){var i=+p.face.split(',')[1],s=MULTIBLOCKS.spec(p.k);for(var kind of ['itemOut','fluidOut'])if(s?.[kind]){
+    var id=i+':'+kind;positions.set(id,(positions.get(id)||0)+1);
+   }}
+   for(var entry of positions){var pos=entry[0].split(':'),label='第 '+pos[0]+' 段'+(pos[1]==='itemOut'?'输出总线':'输出仓');
+    if(!STRUCTURE_CORE.maximum(issues,label,entry[1],1))valid=false;
+   }
+   return valid;
+  },
   endpoint:function(m,x,y,side,kind){if(!is(m)||!['item','fluid'].includes(kind)||!headMatches(m,x+','+y,side))return;return {uid:m.uid+':inlet',k:m.k,x:x,y:y,location:m.location,_owner:m,_inputKinds:[],_outputKinds:[],_portDef:DEFS.of(m.k),ins:[],outs:[],tanksIn:[],tanksOut:[]};},
   onDisassemble:function(m){ensure(m).bundle=null;}
  };

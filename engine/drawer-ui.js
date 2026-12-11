@@ -14,10 +14,18 @@
       (stack?iconHtml(stack.k,32)+'<span class="cnt">'+format(stack.n)+'</span>':'')+'</button>';
   }
 
+  function action(m, id, label, glyph) {
+    const stored = drawers.stored(m);
+    const disabled = id === 'collect' ? !stored || !drawers.available(m,stored) : id === 'empty' && !stored;
+    return '<button type="button" class="btn" data-item-controls data-storage-uid="'+esc(m.uid)+
+      '" data-storage-action="'+id+'" aria-label="'+label+'" data-tip="'+label+'"'+(disabled?' disabled':'')+'>'+
+      (glyph === 'take' ? '<span aria-hidden="true">↓</span>' : glyph ? UI_KIT.glyph(glyph) : label)+'</button>';
+  }
+
   function card(m) {
     return '<div class="warehouse-drawer-card" data-ui-key="drawer-'+esc(m.uid)+'">'+contents(m)+
-      '<button type="button" class="drawer-take" data-drawer-remove="'+esc(m.uid)+
-      '" aria-label="取下抽屉" data-tip="取下抽屉"><span aria-hidden="true">↓</span></button></div>';
+      '<div class="drawer-card-actions">'+action(m,'collect','收纳','item')+
+      action(m,'empty','清空到仓库','store')+action(m,'remove','取下抽屉','take')+'</div></div>';
   }
 
   LINE_STORAGE_UI.register('bulk_drawer', {
@@ -31,7 +39,8 @@
       '<button type="button" class="btn" data-item-controls data-drawer-setting="oneStack" data-enabled="true">1 组</button>'+
       '<button type="button" class="btn" data-item-controls data-drawer-setting="oneStack" data-enabled="false">'+drawers.stackCount+' 组</button></div></div>'+
       '<button type="button" class="io-toggle drawer-setting" role="switch" data-item-controls data-drawer-setting="overflow">'+
-      '<span>溢出销毁</span><i class="io-switch-track" aria-hidden="true"></i></button></div></div>',
+      '<span>溢出销毁</span><i class="io-switch-track" aria-hidden="true"></i></button></div></div>'+
+      '<div class="drawer-panel-actions"></div>',
     bind(body,m,S,save,refresh) {
       body.addEventListener('click',e=>{
         const button = e.target.closest('[data-drawer-setting]');
@@ -51,6 +60,7 @@
       const signature = JSON.stringify([stack,m.drawerOneStack]);
       if (stock._stamp !== signature) {
         UI_KIT.patch(stock,contents(m));
+        UI_KIT.patch(body.querySelector('.drawer-panel-actions'),action(m,'collect','收纳')+action(m,'remove','取下抽屉'));
         stock._stamp = signature;
       }
       body.querySelectorAll('[data-drawer-setting="oneStack"]').forEach(button=>{

@@ -75,12 +75,23 @@
  function boardSource(view){return boardSources.get(view)||view;}
  function networkEpoch(view){return activeNetworkBoards&&activeNetworkBoards.get(boardSource(view));}
  function here(f,m){return f.blueprints?belongs(f,m,activeRepo(f)):root.ENTITIES.isGrid(m);}
- function remove(S,id){var f=ensure(S),b=f.blueprints.find(function(b){return b.id===id;});if(!b)return{ok:false,code:'BLUEPRINT'};
-  if(f.blueprints.length===1||b.dimension==='overworld'&&!f.blueprints.some(function(v){return v!==b&&v.dimension==='overworld';}))return{ok:false,code:'LAST_BLUEPRINT'};
-  if(f.machines.some(function(m){return belongs(f,m,b);})||grids.some(function(k){return Object.keys(b[k]).length;}))return{ok:false,code:'CONTENTS'};
-  f.blueprints=f.blueprints.filter(function(candidate){return candidate!==b;});if(f.activeBlueprintId===id)f.activeBlueprintId=(f.blueprints.find(function(v){return access(S,v.dimension);})||f.blueprints[0]).id;return{ok:true};
+ function canRemove(S,board){
+  var f=S.fx;
+  if(!access(S,board.dimension)||f.blueprints.length===1)return false;
+  if(board.dimension==='overworld'&&!f.blueprints.some(function(other){return other!==board&&other.dimension==='overworld';}))return false;
+  return board.id!==f.activeBlueprintId||f.blueprints.some(function(other){return other!==board&&access(S,other.dimension);});
  }
- root.BLUEPRINTS={ensure:ensure,create:create,add:add,select:select,rename:rename,remove:remove,at:at,locations:locations,access:access,openBase:openBase,active:function(S){return activeRepo(ensure(S));},activeRepo:activeRepo,view:view,views:views,networkViews:networkViews,withNetworkViews:withNetworkViews,boardSource:boardSource,networkEpoch:networkEpoch,here:here,gridLayers:function(){return grids.slice();},registerLayers:function(values){values.forEach(function(k){if(grids.includes(k))throw Error('Duplicate blueprint layer '+k);grids.push(k);});}};
+ function remove(S,id){
+  var f=ensure(S),board=f.blueprints.find(function(candidate){return candidate.id===id;});
+  if(!board)return{ok:false,code:'BLUEPRINT',text:'画布已不存在'};
+  if(!canRemove(S,board))return{ok:false,code:'LAST_BLUEPRINT',text:'需要保留一张可用画布和一张主世界画布'};
+  var result=BLUEPRINT_REMOVAL.recover(S,view(f,board));
+  if(!result.ok)return Object.assign(result,{text:result.code==='RELAY_BUSY'?'有 ME 转发尚未完成':'画布内容无法回收'});
+  f.blueprints=f.blueprints.filter(function(candidate){return candidate!==board;});
+  if(f.activeBlueprintId===id)f.activeBlueprintId=f.blueprints.find(function(other){return access(S,other.dimension);}).id;
+  return result;
+ }
+ root.BLUEPRINTS={ensure:ensure,create:create,add:add,select:select,rename:rename,canRemove:canRemove,remove:remove,at:at,locations:locations,access:access,openBase:openBase,active:function(S){return activeRepo(ensure(S));},activeRepo:activeRepo,view:view,views:views,networkViews:networkViews,withNetworkViews:withNetworkViews,boardSource:boardSource,networkEpoch:networkEpoch,here:here,gridLayers:function(){return grids.slice();},registerLayers:function(values){values.forEach(function(k){if(grids.includes(k))throw Error('Duplicate blueprint layer '+k);grids.push(k);});}};
  function syncDimensions(S){
   var f=ensure(S),dimensions=new Map(f.blueprints.map(function(b){return [b.id,b.dimension];}));
   f.machines.forEach(function(m){if(m.location&&m.location.kind==='grid')m.location.dim=dimensions.get(m.location.blueprintId)||'overworld';});

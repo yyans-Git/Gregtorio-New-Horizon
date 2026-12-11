@@ -1,6 +1,6 @@
-// GTNH 2.8.4 UndergroundFluids.cfg. Mean thousandths of a mB per operation at coefficient 0.5.
+// Mean thousandths of a mB per operation. The Overworld water and lava yields are game balance values.
 GD.dimensionalFluids = {
-  overworld: [["gas_natural_gas",29057],["liquid_light_oil",29057],["liquid_medium_oil",51694],["liquid_heavy_oil",51694],["oil",51694]],
+  overworld: [["gas_natural_gas",29057],["liquid_light_oil",29057],["liquid_medium_oil",51694],["liquid_heavy_oil",51694],["oil",51694],["water",1600000],["lava",800000]],
   moon: [["helium-3",33948],["saltwater",14680]],
   mercury: [["helium-3",62974],["molten.iron",30378]],
   venus: [["molten.lead",129192],["sulfuricacid",18945],["carbondioxide",118748]],

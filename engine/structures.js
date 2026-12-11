@@ -24,7 +24,6 @@
   return{parts:[block(1,11,8),{k:coil.key,n:16},part(40+tier,hatches),part(51),part(61,2),part(71),part(81),part(90),part(91)],
    heat:blastHeat(coil,voltage*hatches),power:voltage*hatches*2,voltage:voltage,amperage:hatches*2,coil:coil.id-1,energyHatches:hatches};
  },{structureFields:['energyTier','energyHatches','coil'],heatOverclock:true,heatDiscount:true});
- profiles.blastfurnace.portRequirements={energy:{min:1,max:2}};
  profiles.blastfurnace.heatLabel='当前炉温';
  profiles.blastfurnace.materialKey=function(m,cell,tile){
   var variant=m.structure&&m.structure.variant||m.buildPlan||{};
@@ -52,7 +51,6 @@
   return{parts:[block(8,0,11),block(8,1,1),block(5,0,1),part(40+tier,hatches),part(51,inputs),part(61,outputs),part(71),part(81),part(90)],
    power:DEFS.voltOf(tier)*hatches*2,voltage:DEFS.voltOf(tier),amperage:hatches*2,fluidInputTanks:Array(inputs).fill(16000),fluidOutputTanks:Array(outputs).fill(16000)};
  },{perfectOverclock:true,controlCircuit:true,fluidInputTanks:Array(4).fill(16000),fluidOutputTanks:Array(4).fill(16000),structureFields:['energyTier','energyHatches','fluidInputs','fluidOutputs']});
- profiles.largechemicalreactor.portRequirements={energy:{min:1,max:2}};
  add('pyrolyseoven','热解炉',1159,'gt.recipe.pyro',function(v){var tier=Math.max(1,Math.min(5,v.energyTier|0)),coil=Math.max(0,Math.min(4,v.coil|0));
   return{parts:[{k:'gregtech:gt.blockcasingsNH@2',n:65},block(5,coil,9),part(40+tier),part(51),part(61),part(71),part(81),part(90),part(91)],
    power:DEFS.voltOf(tier)*2,voltage:DEFS.voltOf(tier),amperage:2,durationMultiplier:2/(1+coil)};
@@ -64,7 +62,12 @@
   {id:'largeboiler_steel',meta:1021,name:'大型钢锅炉',casing:block(2,0,32),pipe:13,firebox:14,power:1000,boost:1,increase:12}
  ].forEach(function(b){add(b.id,b.name,b.meta,'idle:largeboiler',function(v){var tier=Math.max(1,Math.min(3,v.fluidTier|0));
    return{parts:[b.casing,block(2,b.pipe,3),block(3,b.firebox,3),part(51,2),part(60+tier),part(71),part(90),part(91)],power:0,fluidOutputTanks:[8000*Math.pow(2,tier)]};
-  },{behavior:'large_boiler',tier:0,volt:0,amperage:0,energyCapacity:0,startEnergy:0,noOverclock:true,controlCircuit:true,slots:{in:4,out:1,fluid:16000},fluidInputTanks:[16000,16000],fluidOutputTanks:[16000],structureFields:['fluidTier'],largeBoiler:{power:b.power,boost:b.boost,increase:b.increase}});});
+  },{behavior:'large_boiler',tier:0,volt:0,amperage:0,energyCapacity:0,startEnergy:0,noOverclock:true,controlCircuit:true,slots:{in:4,out:1,fluid:16000},fluidInputTanks:[16000,16000],fluidOutputTanks:[16000],structureFields:['fluidTier'],largeBoiler:{power:b.power,boost:b.boost,increase:b.increase}});
+  profiles[b.id].portRequirements={
+   fluidIn:{min:1,label:'供水输入仓'},
+   fluidOut:{min:1,label:'蒸汽输出仓'}
+  };
+ });
  add('cleanroom','超净间',1172,'none:cleanroom',function(v){var width=Math.max(3,Math.min(15,v.width||5)),depth=Math.max(3,Math.min(15,v.depth||5)),height=5,inner=(width-2)*(depth-2);return{parts:[{k:'gregtech:gt.blockreinforced@2',n:(2*width+2*depth-4)*height+inner-4},block(3,11,inner-1),{k:'minecraft:iron_door@0',n:1},part(41),part(90)].filter(function(p){return p.n>0;}),
   power:64,voltage:32,amperage:2,cleanroom:true,height:height};},
   {behavior:'cleanroom',slots:{in:0,out:0,fluid:0},fluidInputTanks:[],fluidOutputTanks:[],amperage:2,structureFields:['width','depth','height']});

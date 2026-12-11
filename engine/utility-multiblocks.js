@@ -24,12 +24,10 @@
  }});
  RESOURCE_UI.registerPanel('steam_water_pump',function(host,m,S,save){var label=document.createElement('label');label.textContent='环境 ';var select=document.createElement('select');select.dataset.steamPumpClimate='1';Object.keys(WATER.climates).filter(function(k){return !WATER.climates[k].covered;}).forEach(function(k){var o=document.createElement('option');o.value=k;o.textContent=WATER.climates[k].name;select.appendChild(o);});select.value=m.waterClimate||'temperate';select.onchange=function(){m.waterClimate=select.value;if(save)save();};label.appendChild(select);host.appendChild(label);var info=document.createElement('p');info.className='dim';host.appendChild(info);host._refresh=function(){info.textContent='每20 tick消耗1500 mB蒸汽，产水 '+waterAmount(m)+' mB；钢框架使湿度产水翻倍，普通维度最低250 mB。蒸汽与清水分别使用真实仓室。';};host._refresh();});
  var floors=Array.from({length:10},function(_,i){return 'gregtech:gt.blockcasings@'+i;});
- var algae=B.basic({id:'algae',name:'藻类农场',meta:997,map:'native:algae',pattern:['sssss','saaas','saaas','saaas','ssCss'],parts:function(v){return [part(floors[Math.min(9,v.floor||0)],80),part('miscutils:gtplusplus.blockcasings.2@15',64)];},defaultPorts:[71,81,51],maintenance:false,minCasing:64,
+ var algae=B.basic({id:'algae',name:'藻类农场',meta:997,map:'native:algae',pattern:['sssss','saaas','saaas','saaas','ssCss'],parts:function(v){return [part(floors[Math.min(9,v.floor||0)],80),part('miscutils:gtplusplus.blockcasings.2@15',64)];},defaultPorts:[81,51,41],maintenance:true,minCasing:64,
   upgrades:[B.variants('floor','底板等级',floors.map(function(_,i){return DEFS.tagOf(i);}),function(i){return [part(floors[i],77)];})],
   definition:{behavior:'algae_pond',storedFluidFields:{algaeWaterMb:'water'},inputIsolationFixed:false,energyCapacity:0,startEnergy:0,volt:0,noOverclock:true,maxParallel:2,uiPanels:['algae_pond']},
-  allowed:function(m,f,s){return !s.steamComponent&&['itemIn','itemOut','fluidIn'].includes(s.type);},
-  portRequirements:{fluidIn:{min:1,label:'进水仓'},itemOut:1},
-  capability:function(m,c,errors){var ins=B.counted(m,'fluidIn');if(ins.some(function(p){return MULTIBLOCKS.spec(p.k).tier<variant(m,'floor');}))errors.push('进水仓至少需要 '+DEFS.tagOf(variant(m,'floor')));c.voltage=0;c.power=0;}
+  allowed:function(m,f,s){return !s.steamComponent&&['energy','itemIn','itemOut','fluidIn'].includes(s.type);}
  });
  algae.onDisassemble=function(m){m.algaeWaterMb=0;};
  algae.materialKey=function(m,c,ch){return ch==='s'?'miscutils:gtplusplus.blockcasings.2@15':null;};

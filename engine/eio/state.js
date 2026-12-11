@@ -28,7 +28,7 @@
  }
  ITEM_STORES.registerState('eio-upgrades',function(S){var out=[];if(!S.fx)return out;ensure(S).blueprints.forEach(function(b){kinds.forEach(function(k){Object.entries(b[k]).forEach(function(entry){var p=entry[1];out.push(ITEM_STORES.view('eio-node:'+b.id+':'+k+':'+entry[0],null,[{k:p.pipeKey,n:1}],{recover:false}));p.faces.forEach(function(f,d){['filters','upgrades'].forEach(function(field){out.push(ITEM_STORES.view('eio:'+b.id+':'+k+':'+entry[0]+':'+d+':'+field,f[field],f[field]));});});});});});return out;});
  root.EIO_STATE={kinds:kinds,node:node,ensure:ensure,board:board,get:get,place:place,remove:remove,configure:cfg,contents:contents};
- GRID_TRANSPORTS.register({id:'eio',layers:kinds,definition:EIO_CONTENT.spec,place:place,remove:remove,
+ GRID_TRANSPORTS.register({id:'eio',layers:kinds,definition:EIO_CONTENT.spec,place:place,remove:remove,recover:function(_,node){return contents(node);},
    target:function(b,k,c,d,idx){return EIO_TOPOLOGY.target(b,k,c,d,idx);},connected:function(b,k,c,d,idx){return EIO_TOPOLOGY.connected(b,k,c,d,idx);},
    set:function(S,k,c,d,on){
     var b=board(S),p=b[k][c];if(!p)return{ok:false,code:'EMPTY'};

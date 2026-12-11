@@ -46,6 +46,7 @@
  GD.sources.forEach(function(d){if(d.id==='mine_cobble')d.requiredHarvestLevel=0;if(d.id==='dig_gravel')d.bonus=[];if(d.id==='get_water'||d.id==='get_lava')d.fluidSource=d.id==='get_water'?'water':'lava';register(d);});
  [
   {id:'get_lava',name:'取岩浆',time:1.5,dim:'overworld',out:[['minecraft:lava_bucket@0',1]],fluidSource:'lava'},
+  {id:'get_nether_lava',name:'取岩浆',time:1,dim:'nether',out:[['minecraft:lava_bucket@0',1]],fluidSource:'lava'},
   {id:'forage_grass',name:'草地寻种',time:6,dim:'overworld',out:[['minecraft:wheat_seeds@0',1]]},
   {id:'harvest_sapling',name:'收集橡树苗',time:12,dim:'overworld',out:[['minecraft:sapling@0',1]]},
   {id:'gather_soulsand',name:'挖灵魂沙',time:2,dim:'nether',out:[['minecraft:soul_sand@0',1]]},

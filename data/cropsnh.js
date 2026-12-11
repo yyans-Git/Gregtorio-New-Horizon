@@ -196,3 +196,5 @@ GD.cropsNH = {soils: {
   "waterArtichoke": {"name":"水洋蓟种子","tier":4,"duration":1100,"stages":4,"soil":"farmland","regrowth":0,"drops":[["witchery:ingredient@69",1,10000]],"liked":["RIVER","WET","OCEAN"],"machineTier":1,"dropChance":0.81450623,"breeding":0.8,"crossing":0.8,"alternates":["witchery:seedsartichoke@0"],"minLight":9},
   "wolfsbane": {"name":"狼毒草种子","tier":4,"duration":1100,"stages":7,"soil":"farmland","regrowth":0,"drops":[["witchery:ingredient@156",1,10000]],"liked":["MAGICAL","SPOOKY","FOREST"],"machineTier":1,"dropChance":0.81450623,"breeding":0.8,"crossing":0.8,"alternates":["witchery:seedswolfsbane@0"]}
 }};
+
+WOOD_CLEANUP.cleanCrops(GD.cropsNH);

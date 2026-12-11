@@ -14,7 +14,7 @@
       claimed:hasRewards&&!pending.length,canClaim:pending.length>0&&!!state.quests?.[quest?.id]};
   }
 
-  function claim(state, quest) {
+  function claim(state, quest, deliver) {
     const reward = status(state, quest);
     if (!reward.hasRewards) return {ok: false, code: 'NO_REWARD'};
     if (reward.claimed) return {ok: false, code: 'ALREADY_CLAIMED'};
@@ -36,7 +36,8 @@
       items.push({k, n: entry.n});
     }
 
-    const result = items.length ? COMMANDS.exchange(state, [], items, {requireOutputSpace: true}) : {ok: true};
+    const result = !items.length ? {ok: true} : deliver ? deliver(state, items)
+      : COMMANDS.exchange(state, [], items, {requireOutputSpace: true});
     if (!result.ok) return result;
     if (balances) state.taskCurrencyBalances = balances;
     const claims=state.questRewardClaims??={};

@@ -1,7 +1,23 @@
 (function(root){
  'use strict';
  var B=MULTIBLOCK_CATALOG,C=CONTENT,oilMap='native:fluid_drill',gasMap='native:gas_siphon';
- var oil=GD.dimensionalFluids,pipe=C.canonicalKey('IC2:blockMiningPipe@0');
+ var oil=GD.dimensionalFluids,pipe=C.canonicalKey('IC2:blockMiningPipe@0'),basicDrill='gregtech:gt.blockmachines@1157';
+ C.registerRecipeAdapter('gt.recipe.assembler',function(r){
+  if(r.id!=='gt:gt.recipe.assembler:2316')return;
+  var lv={
+   'gregtech:gt.blockmachines@12':'gregtech:gt.blockmachines@11',
+   'dreamcraft:item.CircuitMV@0':'dreamcraft:item.CircuitLV@0',
+   'gregtech:gt.metaitem.01@32601':'gregtech:gt.metaitem.01@32600',
+   'gregtech:gt.metaitem.01@32611':'gregtech:gt.metaitem.01@32610',
+   'gregtech:gt.metaitem.02@31033':'gregtech:gt.metaitem.02@31305'
+  };
+  r.in=r.in.map(function(p){
+   if(!lv[p.k])return p;
+   var k=C.canonicalKey(lv[p.k]),choices=C.ingredientChoices(k,false);
+   return Object.assign({k:k,n:p.n},choices.length>1?{alternatives:choices}:{});
+  });
+  r.eut=30;
+ });
  var pattern=[' f ',' f ',' f ','fcf','fcf','fcf','sCs'];
  var gas={
   jupiterstation:[['hydrogen',15000],['helium',500],['nitrogen',300],['oxygen',200]],
@@ -15,7 +31,7 @@
   var d={behavior:gasDrill?'planetary_gas_drill':'dimensional_fluid_drill',tier:min,volt:DEFS.voltOf(min),noOverclock:true,maxEnergyHatches:1,
    inputIsolationFixed:false,maxTierSkips:0,controllerCircuit:false,uiPanels:['dimensional_drill'],showBatchTelemetry:false,
    discardStoredFluidsDuringJob:true,drillTier:min,drillRange:range};
-  B.basic({id:id,name:GD.items[key],meta:meta,map:map,pattern:pattern,defaultPorts:gasDrill?[73,63]:[62],
+  B.basic({id:id,name:GD.items[key],meta:meta,map:map,pattern:pattern,defaultPorts:gasDrill?[73,63]:meta===1157?[61]:[62],
    parts:function(){return [{k:casing,n:gasDrill?7:11},{k:frame,n:15}].concat(gasDrill?[{k:middle,n:4}]:[]);},
    materialKey:function(m,c,ch){return ch==='f'?frame:ch==='c'?middle:casing;},
    allowed:function(m,f,s){return !s.steamComponent&&(s.type==='energy'||HATCH_RULES.has(s,'fluidOut')||gasDrill&&s.type==='itemIn');},
@@ -28,7 +44,7 @@
   (GD.workingFaces||(GD.workingFaces={}))[key]={idle:face+'.png',active:face+'_active.png'};
  }
  [
-  [1157,2,'gregtech:gt.blockcasings2@0','gregtech:gt.blockframes@305',1],
+  [1157,1,'gregtech:gt.blockcasings2@0','gregtech:gt.blockframes@305',1],
   [141,3,'gregtech:gt.blockcasings4@1','gregtech:gt.blockframes@306',2],
   [142,4,'gregtech:gt.blockcasings4@2','gregtech:gt.blockframes@28',4],
   [149,5,'gregtech:gt.blockcasings4@0','gregtech:gt.blockframes@316',8]
@@ -40,7 +56,10 @@
   return kind==='gas'?gas[where(m)]||[]:oil[where(m)]||[];
  }
  function selected(m,kind,list){
-  return kind==='gas'?(list[(m.gasDepth||1)-1]||list[0]):list.find(function(r){return r[0]===m.drillFluid;})||list[0];
+  if(kind==='gas')return list[(m.gasDepth||1)-1]||list[0];
+  var chosen=list.find(function(r){return r[0]===m.drillFluid;});
+  if(!chosen&&m.k===basicDrill&&where(m)==='overworld')chosen=list.find(function(r){return r[0]==='oil';});
+  return chosen||list[0];
  }
  function proposal(m,d,kind,list,row){
   var f=C.canonicalFluid(row[0]),tier=DEFS.recipeTier(d.volt),depth=list.indexOf(row)+1,duration,eut,mb,req=[],carry;
@@ -50,7 +69,7 @@
    while(eut*4<=d.volt){eut*=4;mb*=2;}
    req=[{k:pipe,n:depth*64,consumed:false}];
   }else{
-   var above=Math.max(0,tier-d.drillTier);
+   var above=Math.max(0,tier-Math.max(2,d.drillTier));
    duration=Math.max(1,Math.floor(8/Math.pow(2,above)));eut=7*Math.pow(4,tier);
    var units=Math.round(row[1]*d.drillRange*d.drillRange*(1+above/2));
    var sum=units+(m.drillRemainder&&m.drillRemainder.fluid===f?m.drillRemainder.units:0);
@@ -133,5 +152,5 @@
   };
   host._refresh();
  });
- root.DIMENSIONAL_DRILLS={entries:entries,proposal:proposal};
+ root.DIMENSIONAL_DRILLS={entries:entries,selected:selected,proposal:proposal};
 })(typeof window!=='undefined'?window:globalThis);

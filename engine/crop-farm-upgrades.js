@@ -31,7 +31,7 @@
     const v=m.structure?.variant;
     const oc=count(v,overclock), t=tier(m);
     if (c.voltage<DEFS.voltOf(t)) errors.push('能源仓至少需要 '+DEFS.tagOf(t));
-    if (total(v)>=t) errors.push('升级单元数量超过苗床层数');
+    STRUCTURE_CORE.maximum(errors,'升级单元',total(v),t-1,'升级单元数量超过苗床层数');
     if (conflict(v)) errors.push('普通和超频生长加速单元不能同时安装');
     if (upgradeTypes.some(type=>count(v,type)&&!CONTENT.item(upgradeKey(type.id,t)))) errors.push('升级单元等级与苗床不匹配');
     const energy=MULTIBLOCKS.ports(m).map(p=>MULTIBLOCKS.spec(p.k)).filter(p=>p.type==='energy');
@@ -54,5 +54,5 @@
     return {eut:eu*4**oc,extraFluids:2**oc,speed:(1+nGrowth)*2**oc*(nFert?1.5:1),
       harvesting:(1+0.2*t+0.5*nFert)*(1+0.2*nHarvest),requiresEnriched:!!nFert,tags};
   }
-  root.CROP_FARM_UPGRADES={groups,parts,validate,parameters};
+  root.CROP_FARM_UPGRADES={groups,parts,validate,parameters,minimumEnergyTier:tier};
 })(typeof window!=='undefined'?window:globalThis);

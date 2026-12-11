@@ -1070,25 +1070,8 @@ input[type=range]::-moz-range-thumb {
 }
 .warehouse-drawer-card { position: relative; min-width: 0; }
 .warehouse-drawer-slot { width: 100%; }
-.drawer-take {
-  position: absolute;
-  bottom: 4px;
-  left: 4px;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  color: #f1d8b4;
-  background: #27190e80;
-  border: 1px solid #cba37670;
-  border-radius: 4px;
-  cursor: pointer;
-}
-.drawer-take:is(:hover,:focus-visible) {
-  border-color: var(--hi);
-  color: #fff5e4;
-}
+.drawer-card-actions{display:flex;justify-content:center;gap:2px;flex-wrap:wrap;margin-top:3px}
+.drawer-card-actions>.btn{display:grid;place-items:center;width:22px;height:22px;min-height:22px;padding:0}
 .warehouse-drawer-slot .cnt {
   position: absolute;
   right: 5px;

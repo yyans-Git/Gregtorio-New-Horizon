@@ -6,16 +6,17 @@
   function isInstance(s){return !!s&&(s.n==null||Object.keys(s).some(function(k){return k!=='k'&&k!=='n'&&k!=='chance'&&k!=='slot';}));}
 
   // Integer maximum flow allocates overlapping alternatives without greedy double use.
-  function planIngredients(stacks, requirements, matches, preserveSlots, checkOnly){
+  function planIngredients(stacks, requirements, matches, preserveSlots, checkOnly, partial){
     var needs=requirements.filter(function(r){return r.n>0;});
     if(needs.some(function(r){return !positive(r.n);}))return null;
     var source=0, firstStack=1, firstNeed=firstStack+stacks.length, sink=firstNeed+needs.length;
     var graph=Array.from({length:sink+1},function(){return[];});
     function edge(a,b,cap){var x={to:b,cap:cap,initial:cap,rev:graph[b].length};var y={to:a,cap:0,initial:0,rev:graph[a].length};graph[a].push(x);graph[b].push(y);return x;}
-    var links=[];
+    var links=[],needEdges=partial==='gaps'||partial==='explain'?[]:null;
     stacks.forEach(function(s,i){if(s&&count(s)>0)edge(source,firstStack+i,count(s));});
     needs.forEach(function(r,j){
-      edge(firstNeed+j,sink,r.n);
+      var demand=edge(firstNeed+j,sink,r.n);
+      if(needEdges)needEdges.push(demand);
       stacks.forEach(function(s,i){
         if(!s||!matches(r,s))return;
         var link=edge(firstStack+i,firstNeed+j,r.n);
@@ -32,12 +33,17 @@
           if(link.cap>0&&!previous[link.to]){previous[link.to]={node:node,index:e};queue.push(link.to);}
         }
       }
-      if(!previous[sink])return null;
+      if(!previous[sink]){
+        if(partial)break;
+        return null;
+      }
       var amount=total-flow;
       for(var at=sink;at!==source;at=previous[at].node){var p=previous[at];amount=Math.min(amount,graph[p.node][p.index].cap);}
       for(var at2=sink;at2!==source;at2=previous[at2].node){var p2=previous[at2],ed=graph[p2.node][p2.index];ed.cap-=amount;graph[at2][ed.rev].cap+=amount;}
       flow+=amount;
     }
+    if(partial==='gaps'||partial==='explain'&&flow<total)
+      return needEdges.flatMap(function(e,i){return e.cap>0?[i]:[];});
     if(checkOnly)return true;
     var consumedBySlot=Array(stacks.length).fill(0),allocations=[];
     links.forEach(function(l){
@@ -46,6 +52,7 @@
       allocations.push({slot:l.i,requirement:l.j,n:used,consumed:needs[l.j].consumed!==false});
       if(needs[l.j].consumed!==false)consumedBySlot[l.i]+=used;
     });
+    if(partial==='allocation')return {allocations:allocations};
     var remaining=preserveSlots?Array(stacks.length).fill(null):[],consumed=[];
     stacks.forEach(function(s,i){
       if(!s)return;
@@ -108,6 +115,12 @@
     return next;
   }
   function hasIngredients(stacks, requirements, matches){return !!planIngredients(stacks,requirements,matches,false,true);}
-  root.GTTransactions={clone:clone,count:count,isInstance:isInstance,planIngredients:planIngredients,hasIngredients:hasIngredients,planOutput:planOutput,planDrain:planDrain,fluidCaps:fluidCaps,planFill:planFill};
+  function ingredientGaps(stacks, requirements, matches){
+    return planIngredients(stacks,requirements,matches,false,true,'gaps');
+  }
+  function ingredientAllocation(stacks, requirements, matches){
+    return planIngredients(stacks,requirements,matches,false,false,'allocation')?.allocations||[];
+  }
+  root.GTTransactions={ingredientAllocation:ingredientAllocation,clone:clone,count:count,isInstance:isInstance,ingredientGaps:ingredientGaps,planIngredients:planIngredients,explainIngredients:function(s,r,m){return planIngredients(s,r,m,false,false,'explain');},hasIngredients:hasIngredients,planOutput:planOutput,planDrain:planDrain,fluidCaps:fluidCaps,planFill:planFill};
   if(typeof module==='object'&&module.exports)module.exports=root.GTTransactions;
 })(typeof window!=='undefined'?window:globalThis);

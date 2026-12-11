@@ -5,6 +5,8 @@
  var baseBricks=18,expansionCost=12,slotsPerExpansion=9,volumePerExpansion=12960,maxExpansions=254,inputStackLimit=1;
  var baseParts=[{k:brick,n:baseBricks},{k:'TConstruct:Smeltery@1',n:1},{k:'TConstruct:LavaTank@0',n:1}];
  var meltMap='tconstruct:smelting',meltRecipes=new Map();
+ // Tinkers stores heat in tenths of a degree, but the recipe registry uses whole degrees.
+ const ambientTemperature=20,lavaTemperature=1300;
  var definitions=new WeakMap(),constructionKeys=new Set([key,...baseParts.map(function(p){return p.k;})]);
  GD.extraMachineDefinitions.push({key:key,cat:'tconstruct_smeltery',cn:'匠魂冶炼炉',tag:'冶炼',tier:0,volt:0,maxRecipeEUt:0,behavior:'tinkers_smeltery',recipeMap:meltMap,
   slots:{in:9,out:0,fluid:4000},fluidInputTanks:[4000],fluidOutputTanks:Array(9).fill(volumePerExpansion),totalFluidOutputCapacity:volumePerExpansion,
@@ -151,7 +153,8 @@
    const matched=previous?.k===stack.k&&Number.isSafeInteger(previous.ticks)&&previous.ticks>=0&&previous.recipeId;
    let recipe,canHeat=false;
    for(const choice of choices){
-    if((locked&&choice.id!==locked)||!(choice.tinkersTemperature>200)||choice.tinkersTemperature>13000)continue;
+    const temperature=choice.tinkersTemperature;
+    if((locked&&choice.id!==locked)||!(temperature>ambientTemperature)||temperature>lavaTemperature)continue;
     canHeat=true;
     if(choice.id===matched){recipe=choice;break;}
     if(!recipe&&choice.fout[0].mb<=room)recipe=choice;

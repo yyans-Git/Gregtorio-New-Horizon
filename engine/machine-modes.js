@@ -16,6 +16,12 @@
  }
  function portIssue(m,spec){var mode=current(m);return mode&&mode.portIssue?mode.portIssue(spec):null;}
  function ready(m){var mode=current(m);if(!mode)return null;
+  // Mode compatibility is checked before a recipe starts, even if a
+  // physically valid hatch was fitted while running a different mode.
+  if(mode.portIssue)for(var port of MULTIBLOCKS.ports(m)){
+   var spec=MULTIBLOCKS.spec(port.k),issue=spec&&mode.portIssue(spec);
+   if(issue)return{ok:false,code:'PORT_MODE',text:issue};
+  }
   if(mode.processingDimensions)for(var key of Object.keys(mode.processingDimensions)){var rule=mode.processingDimensions[key],n=MULTIBLOCKS.dimensionsOf(m)[key];if(n<rule.min)return{ok:false,code:'LENGTH',text:mode.name+'模式至少需要 '+rule.min+' 节，当前 '+n+' 节',required:rule.min,available:n};}
   return mode.ready?mode.ready(m):null;
  }

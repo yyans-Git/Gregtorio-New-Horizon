@@ -90,8 +90,8 @@
   return preferred.map(id=>faces.find(f=>f.id===id)).filter(Boolean);
  };
  exchanger.checkPortLayout = (m,ports,errors) => {
-  if (!ports.some(p=>p.face===native.hotFace)) errors.push('缺少热流体输入仓');
-  if (!ports.some(p=>p.face===native.coldFace)) errors.push('缺少冷却流体输出仓');
+  if (!ports.some(p=>p.face===native.hotFace)) STRUCTURE_CORE.addIssue(errors,'missing','缺少热流体输入仓');
+  if (!ports.some(p=>p.face===native.coldFace)) STRUCTURE_CORE.addIssue(errors,'missing','缺少冷却流体输出仓');
  };
  exchanger.faceHint=(m,f)=>f.id===native.hotFace?'热流体入口':f.id===native.coldFace?'冷却流体出口':
   f.side===2?'蒸馏水入口':'蒸汽出口';

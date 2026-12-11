@@ -24,7 +24,12 @@
    if(cell&&!(spec.portTiles||['s','b']).includes(cell))return false;if(f.x===sh.cx&&f.y===sh.cy)return false;
    return spec.allowed?spec.allowed(m,f,s):!s.steamComponent&&['energy','itemIn','itemOut','fluidIn','fluidOut'].includes(s.type);
   };
-  p.limits=function(m,list,plan){if(plan.fixed[0].n<(spec.minCasing||0))return false;return !spec.limits||spec.limits(m,list,plan);};
+  p.limits=function(m,list,plan,issues){
+   var enough=STRUCTURE_CORE.reserve(issues,'外壳位',plan.fixed[0].n,spec.minCasing||0);
+   if(!enough&&!issues)return false;
+   var valid=!spec.limits||spec.limits(m,list,plan,issues);
+   return enough&&valid;
+  };
   if(spec.materialKey)p.materialKey=spec.materialKey;
   p.capability=function(m,c,errors,raw){if(spec.capability)spec.capability(m,c,errors,raw);};
   p.casingKeys=function(m){return [spec.parts(m.structure&&m.structure.variant||{})[0].k];};
@@ -44,7 +49,7 @@
   ['steamsquasher','大型蒸汽压缩机',31078,'gt.recipe.compressor',['sss','shs','shs','sCs'],33,25,0,0,0,0,0,''],
   ['steamcentrifuge','大型蒸汽离心机',31080,'gt.recipe.centrifuge',['sssss','srrrs','ssCss'],69,60,4,8,3,0,0,'out'],
   ['steamwasher','大型蒸汽洗矿厂',31082,'gt.recipe.orewasher',['sssss','sgggs','sgggs','ssCss'],63,55,12,8,0,24,0,'in'],
-  ['steamhammer','大型蒸汽锻造锤',31083,'gt.recipe.hammer',['sssss','shhhs','sfffs','ssCss'],42,35,2,0,0,0,2,''],
+  ['steamhammer','大型蒸汽锻造锤',31083,'gt.recipe.hammer',['sssss','shhhs','sfffs','ssCss'],42,35,2,0,0,0,2,'optionalIn'],
   ['steammixer','大型蒸汽搅拌机',31084,'gtpp.recipe.multimixer',['sssss','sgpgs','sgpgs','ssCss'],105,90,2,2,0,0,8,'both'],
   ['steamfuser','大型蒸汽合金炉',31086,'gt.recipe.alloysmelter',['sss','sgs','sgs','sCs'],29,25,2,0,0,4,0,'']
  ];
@@ -53,11 +58,10 @@
   var defaultPorts=[31040,31046,31047].concat(a[12]==='out'||a[12]==='both'?[61]:[],a[12]==='in'||a[12]==='both'?[51]:[]);
   var up=variants('pressure','结构等级',['青铜','钢制高压'],function(i){var list=set(i);list[0].n-=defaultPorts.length;return list;});
   var p=basic({id:a[0],name:a[1],meta:a[2],map:a[3],pattern:a[4],parts:function(v){return set(grade(v,'pressure',1)).concat(a[10]?[part('minecraft:glass@0',a[10])]:[],a[11]?[part('minecraft:iron_block@0',a[11])]:[]);},minCasing:a[6],maintenance:false,upgrades:[up],defaultPorts:defaultPorts,
-   portHint:'物品总线仅支持输入总线(蒸汽)、输出总线(蒸汽)，升级钢制后仍相同。蒸汽使用一个蒸汽仓。'+(a[12]==='both'?'工艺流体使用普通输入仓、输出仓。':a[12]==='in'?'工艺流体使用普通输入仓。':a[12]==='out'?'工艺流体使用普通输出仓。':''),
+   portHint:'物品总线仅支持输入总线(蒸汽)、输出总线(蒸汽)，升级钢制后仍相同。蒸汽使用一个蒸汽仓。'+(a[12]==='both'?'工艺流体使用普通输入仓、输出仓。':a[12]==='in'||a[12]==='optionalIn'?'工艺流体使用普通输入仓。':a[12]==='out'?'工艺流体使用普通输出仓。':''),
    definition:{energyCapacity:0,startEnergy:0,volt:32,tier:1,steamPowered:true,steamCapacity:64000,startSteam:0,steamPerEU:1,durationMultiplier:1.6,powerMultiplier:1.25,maxParallel:8},
-   allowed:function(m,f,s){return s.steamComponent||s.type==='fluidIn'&&(a[12]==='in'||a[12]==='both')||s.type==='fluidOut'&&(a[12]==='out'||a[12]==='both');},
-   limits:function(m,list){return list.filter(function(p){return MULTIBLOCKS.spec(p.k).steam;}).length<=1;},
-   portRequirements:Object.assign({steam:{min:1,max:1}},a[12]==='in'?{fluidIn:1}:a[12]==='out'?{fluidOut:1}:{}),
+   allowed:function(m,f,s){return s.steamComponent||s.type==='fluidIn'&&(a[12]==='in'||a[12]==='both'||a[12]==='optionalIn')||s.type==='fluidOut'&&(a[12]==='out'||a[12]==='both');},
+   limits:function(m,list,plan,issues){return STRUCTURE_CORE.maximum(issues,'蒸汽仓',list.filter(function(p){return MULTIBLOCKS.spec(p.k)?.steam;}).length,1);},
    capability:function(m,c){var t=1+grade(m.structure.variant,'pressure',1),steam=counted(m,'steam');c.voltage=32;c.power=32;c.durationMultiplier=1.6/t;c.definition={tier:1,steamCapacity:steam.length*64000,powerMultiplier:1.25*t,recipeMap:MACHINE_MODES.current(m)&&MACHINE_MODES.current(m).map||a[3]};}
   });if(a[0]==='steamwasher')p.modes=[{name:'洗矿',map:a[3]},{name:'简易洗矿',map:'gtpp.recipe.simplewasher'}];
  });
@@ -85,7 +89,7 @@
   var levels=MULTIBLOCKS.shape(m).h-1;
   var installed=new Set(ports.filter(function(p){return MULTIBLOCKS.spec(p.k).fluidOut;}).map(function(p){return levels-Number(p.face.split(',')[1]);}));
   var missing=Array.from({length:levels},function(_,i){return i+1;}).filter(function(n){return !installed.has(n);});
-  if(missing.length)errors.push('底座上方第 '+missing.join('、')+' 层缺少输出仓');
+  if(missing.length)STRUCTURE_CORE.addIssue(errors,'missing','底座上方第 '+missing.join('、')+' 层缺少输出仓');
  };
    // 工业离心机：3×3×3，中间层中心空心，控制器在正面中层。
   basic({id:'industrialcentrifuge',name:'工业离心机',meta:790,map:'gtpp.recipe.multicentrifuge',

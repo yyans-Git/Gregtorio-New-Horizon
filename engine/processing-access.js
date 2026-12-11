@@ -62,6 +62,7 @@
       }
     } else {
       stacks(machine.ins, false);
+      if(root.MACHINE_STORAGE&&MACHINE_STORAGE.toolProfile(machine))stacks(MACHINE_STORAGE.selected(machine),false);
       stacks(machine.tanksIn, true);
     }
     add(providers.size);
@@ -88,7 +89,7 @@
     if(multi&&!configuration&&MULTIBLOCKS.supportsControllerCircuit(machine)){
       configuration=machine.controllerCircuit||(machine.controllerCircuit={circ:0,circuitConfigured:false});
     }
-    if(!multi&&!d.controlCircuit)configuration=null;
+    if(!multi&&!d.controlCircuit&&!root.MACHINE_STORAGE?.toolProfile(machine))configuration=null;
     function itemInput(owner,arr,limit){
       bindings.push({kind:'item',owner:owner,array:arr,slots:limit,
         valid:function(){return ENTITIES.active(machine)&&(multi?MULTIBLOCKS.byUid(machine,owner.uid)===owner&&owner.items===arr:machine.ins===arr);},
@@ -212,7 +213,7 @@
   }
   function configurationItems(machine, group) {
     function items(owner){return owner.configurationItems|| (configuration(owner)?[configuration(owner)]:[]);}
-    if (!root.MULTIBLOCKS || !MULTIBLOCKS.live(machine)) return items(machine);
+    if (!root.MULTIBLOCKS || !MULTIBLOCKS.live(machine)) return items(machine).concat(root.MACHINE_STORAGE?.selected(machine)||[]);
     var owners = group ? [MULTIBLOCKS.byUid(machine, group)] : MULTIBLOCKS.members(machine, 'ins');
     if (MULTIBLOCKS.supportsControllerCircuit(machine)) owners.push(MULTIBLOCKS.controllerCircuit(machine));
     return owners.filter(Boolean).flatMap(items);

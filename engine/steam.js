@@ -41,6 +41,26 @@
   if(!(/Coal|Charcoal|Lignite|Coke|Diamond/.test(tag)||/^minecraft:coal(@|_block)/.test(base)))return null;
   return ticks>0?{ticks:ticks,ash:/Charcoal|Coke/.test(tag)||base==='minecraft:coal@1'?'Ash':'DarkAsh'}:null;
  };
+ Boiler.prototype.canReset=function(m){
+  return !!m?.thermalFault&&root.DEFS.of(m.k)?.behavior==='boiler'&&m.temperature<=100;
+ };
+ Boiler.prototype.reset=function(m){
+  if(!this.canReset(m))return false;
+  m.thermalFault=false;m.hadNoWater=false;
+  if(m.status?.code==='THERMAL_SHOCK')delete m.status;
+  return true;
+ };
+ Boiler.prototype.fuelTime=function(m,state){
+  var thermal=root.DEFS.of(m.k).thermal;
+  var burns=Math.ceil(Math.max(0,m.heatFuel||0)/thermal.heatConsumption);
+  if(!burns)return 0;
+  var heatPeriod=GAME_TIME.real(state,12),coolPeriod=thermal.cooldown+1;
+  var gap=Math.max(0,thermal.maxTemperature-(m.temperature??20));
+  // At full heat, fuel is spent only reheating after a cooling step.
+  var warming=gap?(GAME_TIME.oneTick(state)?1:Math.ceil(gap/(1-heatPeriod/coolPeriod))):0;
+  var fastBurns=Math.min(burns,warming);
+  return fastBurns*heatPeriod+(burns-fastBurns)*coolPeriod;
+ };
  Boiler.prototype.tick=function(m,tick){
   var d=root.DEFS.of(m.k),p=d.thermal;if(m.enabled===false)return false;
   if(m.temperature==null)m.temperature=20;

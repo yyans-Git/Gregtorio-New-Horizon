@@ -79,29 +79,49 @@
  function invalidate(m){if(!live(m))return;m.structure.dirty=true;aliases.delete(m);derived.delete(m);outputMembers.delete(m);bind(m);}
  function physicalFace(m,id,s,face){
   var f=face||faces(m).find(function(f){return f.id===id;});
-  return !!(s&&f)&&(!s.multiAmp||STRUCTURES.profile(m).multiAmpEnergy)&&HATCH_RULES.allows(s,function(view){return allowedSingle(m,f,view);});
+  return !!(s&&f)&&(!s.multiAmp||STRUCTURES.profile(m).multiAmpEnergy||HATCH_FORMATION.allowsExotic(STRUCTURES.profile(m).id))&&HATCH_RULES.allows(s,function(view){return allowedSingle(m,f,view);});
  }
  function portIssue(m,s){return root.MACHINE_MODES?MACHINE_MODES.portIssue(m,s):null;}
  function allowedFace(m,id,key){return allowsPort(m,id,spec(key));}
  function allowsPort(m,id,s){return physicalFace(m,id,s)&&!portIssue(m,s);}
  var catalog;
- function portOptions(m){
+ function portOptions(m,detailed){
   if(!catalog)catalog=Object.keys(GD.items).flatMap(function(k){
    if(!extraSpecs[k]&&!k.startsWith('gregtech:gt.blockmachines@'))return [];
    var s=spec(k);
    return s&&(s.k||s.key)===k&&CONTENT_SCOPE.allowed(k)?[{spec:s,label:HATCH_RULES.label(s,GD.items[k])}]:[];
   });
   var modes=catalog.filter(function(row){return !portIssue(m,row.spec);}),out=new Map();
-  var installed=ports(m),max=STRUCTURES.profile(m).maxPorts,plan=fixedPlan(m,m.structure?.variant||{});
+  var profile=STRUCTURES.profile(m),installed=ports(m),max=profile.maxPorts,plan=fixedPlan(m,m.structure?.variant||{});
   faces(m).forEach(function(f){
-   var supported=new Set(),available=new Set(),others=installed.filter(function(p){return p.face!==f.id;});
+   var supported=new Set(),available=new Set(),tiers=detailed?new Map():null,others=installed.filter(function(p){return p.face!==f.id;});
    modes.forEach(function(row){
-    if(available.has(row.label)||!physicalFace(m,f.id,row.spec,f))return;
+    if((!detailed&&available.has(row.label))||!physicalFace(m,f.id,row.spec,f))return;
     supported.add(row.label);
-    if((max==null||others.length<max)&&limits(m,others.concat({k:row.spec.k,face:f.id}),plan))available.add(row.label);
+    if((max==null||others.length<max)&&limits(m,others.concat({k:row.spec.k,face:f.id}),plan)){
+     available.add(row.label);
+     if(tiers){var group=tiers.get(row.label);if(!group){group=new Set();tiers.set(row.label,group);}group.add(row.spec.tier);}
+    }
    });
-   out.set(f.id,{supported:Array.from(supported),available:Array.from(available)});
+   var info={supported:Array.from(supported),available:Array.from(available)};
+   if(tiers)info.tiers=tiers;
+   out.set(f.id,info);
   });
+  if(detailed){
+   var known=new Map(),casingLimits=new Map();
+   catalog.forEach(function(row){
+    var group=known.get(row.label);if(!group){group=new Set();known.set(row.label,group);}
+    group.add(row.spec.tier);
+    if(profile.hatchTierCap){
+     var limits=casingLimits.get(row.label)||{limited:0,total:0};
+     if(profile.hatchTierCap.applies(row.spec))limits.limited++;
+     limits.total++;
+     casingLimits.set(row.label,limits);
+    }
+   });
+   out.knownTiers=known;
+   out.casingLimits=casingLimits;
+  }
   return out;
  }
  function allowedSingle(m,f,s){var id=f.id,d=base(m);var profile=STRUCTURES.profile(m);if(profile.allowedFace)return profile.allowedFace(m,f,s);if(s.steamComponent)return false;if(shape(m).room){var sh=shape(m);if(f.x===sh.cx&&f.y===sh.cy||ports(m).some(function(p){var q=p.face.split(',').map(Number);return p.face!==id&&q[0]===f.x&&q[1]===f.y;}))return false;if(s.type==='feedthrough'&&(f.x===0||f.x===sh.w-1)&&(f.y===0||f.y===sh.h-1))return false;return s.type==='energy'||s.type==='feedthrough';}if(!HATCH_RULES.isOrdinary(s)||shape(m).builtin)return false;if(d.structureProfile==='implosioncompressor'&&(s.fluidIn||s.fluidOut))return false;
@@ -145,7 +165,38 @@
   return{raw:raw,fixed:fixed.map(function(p){return {k:p.k,n:Math.max(0,p.n)};}),legacy:legacy,overbooked:overbooked};
  }
  function required(m){return fixedPlan(m,m.structure.variant);}
- function limits(m,list,p){p=p||fixedPlan(m,m.structure&&m.structure.variant||{});if(!p||p.overbooked)return false;var profile=STRUCTURES.profile(m);if(profile.limits&&!profile.limits(m,list,p))return false;var d=base(m),id=d.structureProfile,min=id==='distillationtower'?7*shape(m).h-5:({vacuumfreezer:16,implosioncompressor:16,largechemicalreactor:8,pyrolyseoven:60,industrialextruder:14,cleanroom:20,largeboiler_bronze:24,largeboiler_steel:24}[id]||0);if(!profile.native29&&p.fixed[0].n<min)return false;if(d.largeBoiler){var fire='gregtech:gt.blockcasings3@'+(id==='largeboiler_bronze'?13:14);if((p.fixed.find(function(v){return v.k===fire;})||{}).n<3)return false;}if(id==='blastfurnace'&&list.filter(function(p){return HATCH_RULES.roles(spec(p.k)).some(function(role){return role!=='fluidOut';});}).length>7)return false;if(id==='cleanroom'&&list.filter(function(p){return spec(p.k).type==='energy';}).length>1)return false;return true;}
+ function formationLimits(m){
+  var rules=[];
+  if(managed(m))limits(m,[],null,{limit:function(label,kind,value){rules.push({label:label,kind:kind,value:value});},report:function(){}});
+  return rules;
+ }
+ function limits(m,list,p,out){
+  p=p||fixedPlan(m,m.structure?.variant||{});
+  if(!p)return false;
+  var profile=STRUCTURES.profile(m),d=base(m),id=d.structureProfile,C=STRUCTURE_CORE;
+  var pass=true;
+  if(p.overbooked){
+   C.addIssue(out,'excess','仓室占用的外壳位超过结构容量');
+   if(!out)return false;
+   pass=false;
+  }
+  if(profile.limits&&!profile.limits(m,list,p,out)){
+   if(!out)return false;
+   pass=false;
+  }
+  var min=id==='distillationtower'?7*shape(m).h-5:({vacuumfreezer:16,implosioncompressor:16,largechemicalreactor:8,pyrolyseoven:60,industrialextruder:14,cleanroom:20,largeboiler_bronze:24,largeboiler_steel:24}[id]||0);
+  if(!profile.native29&&!C.reserve(out,'外壳位',p.fixed[0].n,min))pass=false;
+  if(d.largeBoiler){
+   var fire='gregtech:gt.blockcasings3@'+(id==='largeboiler_bronze'?13:14);
+   if(!C.reserve(out,'燃烧室位',(p.fixed.find(function(v){return v.k===fire;})||{}).n||0,3))pass=false;
+  }
+  if(id==='blastfurnace'){
+   var nonVent=list.filter(function(p){var s=spec(p.k);return s&&HATCH_RULES.roles(s).some(function(role){return role!=='fluidOut';});}).length;
+   if(!C.maximum(out,'非流体输出仓室',nonVent,7))pass=false;
+  }
+  if(id==='cleanroom'&&!HATCH_RULES.maximum(list,'energy',1,out))pass=false;
+  return pass;
+ }
  function distribute(m,legacy){var available=faces(m),list=legacy.slice().sort(function(a,b){return(spec(a).type==='fluidOut'?1:0)-(spec(b).type==='fluidOut'?1:0);});
   for(var k of list){var choices=base(m).structureProfile==='distillationtower'&&spec(k).fluidOut?available.slice().sort(function(a,b){return b.y-a.y;}):available;var profile=STRUCTURES.profile(m);if(profile.portChoices)choices=profile.portChoices(m,k,choices);var f=choices.find(function(f){return !at(m,f.id)&&allowedFace(m,f.id,k);});if(!f)throw Error('Not enough multiblock faces for installed components');m.structure.ports.push(makePort(m,f.id,k));}
  }
@@ -158,50 +209,48 @@
   distribute(m,parts);bind(m);fillLegacy(m,old);validate(m);return true;
  }
  function materialCount(m,k){return(m.structure.fixedParts||[]).filter(function(p){return CONTENT.canonicalKey(p.k)===CONTENT.canonicalKey(k);}).reduce(function(n,p){return n+p.n;},0);}
- function validate(m){if(!live(m))return;bind(m);if(!m.structure.dirty&&derived.has(m))return;var s=m.structure,need=required(m),errors=[],def=root.MACHINE_MODES?MACHINE_MODES.definition(m,base(m)):base(m),room=shape(m).room;
-  var profile=STRUCTURES.profile(m),installed=ports(m),validPorts=[];
-  (profile.upgrades||[]).forEach(function(g){var v=s.variant[g.field];if(v!=null&&(!Number.isInteger(v)||v<0||v>=g.options.length))errors.push(g.label+'等级无效');});
+ function validate(m){if(!live(m))return;bind(m);if(!m.structure.dirty&&derived.has(m))return derived.get(m);var s=m.structure,need=required(m),report=STRUCTURE_CORE.collect(),def=root.MACHINE_MODES?MACHINE_MODES.definition(m,base(m)):base(m);
+  var profile=STRUCTURES.profile(m),installed=ports(m),validPorts=[],C=STRUCTURE_CORE;
+  var configuration=report.sink('configuration'),placement=report.sink('placement');
+  (profile.upgrades||[]).forEach(function(g){var v=s.variant[g.field];if(v!=null&&(!Number.isInteger(v)||v<0||v>=g.options.length))configuration.push(g.label+'等级无效');});
   var seen=new Set();installed.forEach(function(p){var specForPort=spec(p.k);
    if(seen.has(p.face)||!physicalFace(m,p.face,specForPort)){
     var f=worldFace(m,p.face),side=['上','右','下','左'][f.side];
-    errors.push((GD.items[p.k]||'仓室')+'装在了无效位置'+(side?'（'+side+'侧 '+(f.dx+1)+', '+(f.dy+1)+'）':''));
+    placement.push((GD.items[p.k]||'仓室')+'装在了无效位置'+(side?'（'+side+'侧 '+(f.dx+1)+', '+(f.dy+1)+'）':''));
    }
-   else{
-    var issue=portIssue(m,specForPort);
-    if(!issue)validPorts.push(p);
-    else if(!errors.includes(issue))errors.push(issue);
-   }
+   else validPorts.push(p);
    seen.add(p.face);
   });
-  var dyn=root.MULTIBLOCK_POWER?MULTIBLOCK_POWER.dynamos(m):[],energy=validPorts.filter(function(p){return spec(p.k).type==='energy';}),requirements={};
-  if(room)requirements.energy={min:1,max:1};
-  else if(def.energyCapacity>0&&!(def.generator&&dyn.length))requirements.energy=1;
-  if(def.inputIsolationFixed&&!profile.orderedBusLayout){
-   requirements.itemIn=def.steamPowered?{min:1,label:'输入总线(蒸汽)'}:1;
-   requirements.itemOut=def.steamPowered?{min:1,label:'输出总线(蒸汽)'}:1;
+  var energy=validPorts.filter(p=>spec(p.k).type==='energy');
+  HATCH_RULES.check(validPorts,HATCH_FORMATION.requirements(profile),report);
+  if(HATCH_FORMATION.singleExotic(profile.id))HATCH_RULES.checkExoticEnergy(energy,report);
+  if(profile.maxPorts!=null)C.maximum(report,'仓室',installed.length,profile.maxPorts,'最多安装 '+profile.maxPorts+' 个仓室');
+  if(profile.checkPortLayout)profile.checkPortLayout(m,validPorts,placement);
+  var beforeLimits=report.count();
+  if(!need||!limits(m,installed,need,report)){
+   if(report.count()===beforeLimits)C.addIssue(report,'excess','仓室数量超过结构上限');
+   else report.legacy.add('仓室数量超过结构上限');
   }
-  Object.assign(requirements,profile.portRequirements);
-  HATCH_RULES.check(validPorts,requirements,errors);
-  HATCH_RULES.checkEnergyVoltage(energy,errors);
-  if(profile.maxPorts!=null&&installed.length>profile.maxPorts)errors.push('最多安装 '+profile.maxPorts+' 个仓室');
-  if(profile.checkPortLayout)profile.checkPortLayout(m,validPorts,errors);
-  if(!need||!limits(m,installed))errors.push('仓室数量超过结构上限');
-  if(need){
-   var gaps=STRUCTURE_CORE.missing(s.fixedParts,need.fixed);
-   var hints=gaps.length&&root.STRUCTURE_UPGRADES?STRUCTURE_UPGRADES.mismatchHints(m):null;
-   gaps.forEach(function(p){errors.push(hints?.get(p.k)||'缺少'+(GD.items[p.k]||p.k)+' ×'+p.n);});
+  var excess=need?C.materials(report,s.fixedParts,need.fixed,{hints:root.STRUCTURE_UPGRADES&&STRUCTURE_UPGRADES.mismatchHints(m)}):[];
+  if(s.wallHoles?.length){
+   var holes=s.wallHoles.map(function(id){var p=id.split(',').map(Number);return (p[0]+1)+', '+(p[1]+1);});
+   C.addIssue(report,'placement','墙体有 '+holes.length+' 处缺口（'+holes.join('；')+'）','墙体缺口 ×'+holes.length);
   }
-  if((s.wallHoles||[]).length)errors.push('墙体缺口 ×'+s.wallHoles.length);
-  var inputVoltage=energy.reduce(function(n,p){return n+spec(p.k).voltage;},0);
-  var voltage=energy.length?Math.floor(inputVoltage/energy.length):0,amps=energy.length===1?1:energy.reduce(function(n,p){return n+spec(p.k).amperage;},0),power=voltage*amps;
-  var dynamos=dyn;
+  var supplies=energy.map(p=>spec(p.k));
+  var inputVoltage=supplies.reduce((total,s)=>total+s.voltage,0);
+  var voltage=supplies.reduce((highest,s)=>Math.max(highest,s.voltage),0);
+  var amps=supplies.reduce((total,s)=>total+s.amperage,0);
+  var power=supplies.length===1?voltage:supplies.reduce((total,s)=>total+s.voltage*s.amperage,0);
+  var dynamos=root.MULTIBLOCK_POWER?MULTIBLOCK_POWER.dynamos(m):[];
   if(def.generator&&dynamos.length){voltage=dynamos.reduce(function(n,p){return Math.max(n,DEFS.voltOf(p.tier));},0);amps=dynamos.reduce(function(n,p){return n+p.amperage;},0);power=voltage*amps;}
   var raw=need&&need.raw||{};
   var genOutputs=(def.generator&&dynamos.length)?dynamos.map(function(p){return {volt:DEFS.voltOf(p.tier),amps:p.amperage,face:p.face};}):null;
-  var capability={voltage:voltage,inputVoltage:inputVoltage,amperage:(def.generator&&dynamos.length)?amps:energy.reduce(function(n,p){return n+spec(p.k).amperage;},0),power:power,heat:raw.heat||0,energyCapacity:energy.reduce(function(n,p){return n+spec(p.k).energyCapacity;},0),
+  var capability={voltage:voltage,inputVoltage:inputVoltage,amperage:amps,power:power,heat:raw.heat||0,energyCapacity:energy.reduce(function(n,p){return n+spec(p.k).energyCapacity;},0),
    fluidInputTanks:members(m,'tanksIn').flatMap(function(p){return tankCaps(spec(p.k));}),fluidOutputTanks:members(m,'tanksOut').flatMap(function(p){return tankCaps(spec(p.k));}),slots:{in:size(m,'ins'),out:size(m,'outs')},durationMultiplier:raw.durationMultiplier||def.durationMultiplier||1};
   if(genOutputs)capability.outputs=genOutputs;
-  if(profile.capability)profile.capability(m,capability,errors,raw);if(root.MACHINE_MODES)MACHINE_MODES.validate(m,validPorts,errors);
+  if(profile.capability)profile.capability(m,capability,configuration,raw);if(root.MACHINE_MODES)MACHINE_MODES.validate(m,validPorts,configuration);
+  capability.diagnostics=C.groups(report,excess);
+  var errors=Array.from(report.legacy);
   if(def.maxTierSkips===0)capability.power=Math.min(capability.power,voltage);
   s.formed=errors.length===0;s.errors=errors;s.processingPowerEUt=capability.power;s.voltage=capability.voltage;s.amperage=capability.amperage;s.heat=capability.heat;s.dirty=false;derived.set(m,capability);return capability;
  }
@@ -494,7 +543,7 @@
  GD.extraMachineDefinitions.push({key:'gregtech:gt.blockreinforced@2',behavior:'structure_wall',placementRepairOnly:true,energyCapacity:0,slots:{in:0,out:0},fluidInputTanks:[],fluidOutputTanks:[]});
  // 扩展钩子：核心不认具体扩展模块，扩展启动时自己注册
 var glassTierOf=glassTier;
-root.MULTIBLOCKS={glassTier:function(m){return glassTierOf(m);},registerShape:registerShape,turn:turn,bounds:bounds,point:point,localPoint:localPoint,worldFace:worldFace,localFace:localFace,supportsControllerCircuit:supportsControllerCircuit,controllerCircuit:controllerCircuit,setControllerCircuit:setControllerCircuit,detachFace:detachFace,connectPort:connectPort,initializeEmpty:initializeEmpty,registerShape:function(id,shape){shapes[id]=shape;},registerPort:function(k,spec){catalog=null;extraSpecs[k]=Object.assign({k:k,tier:0,voltage:0,amperage:0,energyCapacity:0,slots:0,capacity:0},spec);},allowedFace:allowedFace,portOptions:portOptions,dimensions:dimensions,placementSize:placementSize,dimensionsOf:dimensionsOf,lockSize:lockSize,managed:managed,live:live,shape:shape,cells:cells,occupies:occupies,faces:faces,spec:spec,tankCaps:tankCaps,ports:ports,at:at,byUid:byUid,members:members,locate:locate,bind:bind,invalidate:invalidate,upgrade:upgrade,validate:validate,instance:instance,plan:plan,assemble:assemble,areaFree:areaFree,required:required,materialCount:materialCount,canSetPort:canSetPort,setPort:setPort,portStores:portStores,normalizeCasings:normalizeCasings,hasContents:hasContents,extraContents:extraContents,replaceCoil:replaceCoil,setCircuit:setCircuit,setLock:setLock,hasClearableTanks:hasClearableTanks,clearPortFluid:clearPortFluid,allowsFluid:allowsFluid,fluidOutput:fluidOutput,commitFluidOutput:commitFluidOutput,groups:groups,input:input,commitInput:commitInput,startNext:startNext,accepts:accepts,endpoint:endpoint,proxy:proxy,networkMachines:networkMachines,index:index,footprint:footprint,powerBoard:powerBoard,fixedMaterial:fixedMaterial,fillFixed:fillFixed,needsFixed:needsFixed,casingCapacity:casingCapacity,casingRepair:casingRepair,restoreCasing:restoreCasing,reconcileCasings:reconcileCasings,casingItem:casingItem,casingTarget:casingTarget,placeCasing:placeCasing,feedKey:feedKey,setFeed:setFeed,wallTarget:wallTarget,placeFeed:placeFeed,feedStatus:feedStatus,roomFor:roomFor,roomHole:roomHole,removeWall:removeWall,repairWall:repairWall,restore:restore,pruneInstalled:pruneInstalled,migrate:migrate};
+root.MULTIBLOCKS={glassTier:function(m){return glassTierOf(m);},registerShape:registerShape,turn:turn,bounds:bounds,point:point,localPoint:localPoint,worldFace:worldFace,localFace:localFace,supportsControllerCircuit:supportsControllerCircuit,controllerCircuit:controllerCircuit,setControllerCircuit:setControllerCircuit,detachFace:detachFace,connectPort:connectPort,initializeEmpty:initializeEmpty,registerShape:function(id,shape){shapes[id]=shape;},registerPort:function(k,spec){catalog=null;extraSpecs[k]=Object.assign({k:k,tier:0,voltage:0,amperage:0,energyCapacity:0,slots:0,capacity:0},spec);},allowedFace:allowedFace,portOptions:portOptions,formationLimits:formationLimits,dimensions:dimensions,placementSize:placementSize,dimensionsOf:dimensionsOf,lockSize:lockSize,managed:managed,live:live,shape:shape,cells:cells,occupies:occupies,faces:faces,spec:spec,tankCaps:tankCaps,ports:ports,at:at,byUid:byUid,members:members,locate:locate,bind:bind,invalidate:invalidate,upgrade:upgrade,validate:validate,instance:instance,plan:plan,assemble:assemble,areaFree:areaFree,required:required,materialCount:materialCount,canSetPort:canSetPort,setPort:setPort,portStores:portStores,normalizeCasings:normalizeCasings,hasContents:hasContents,extraContents:extraContents,replaceCoil:replaceCoil,setCircuit:setCircuit,setLock:setLock,hasClearableTanks:hasClearableTanks,clearPortFluid:clearPortFluid,allowsFluid:allowsFluid,fluidOutput:fluidOutput,commitFluidOutput:commitFluidOutput,groups:groups,input:input,commitInput:commitInput,startNext:startNext,accepts:accepts,endpoint:endpoint,proxy:proxy,networkMachines:networkMachines,index:index,footprint:footprint,powerBoard:powerBoard,fixedMaterial:fixedMaterial,fillFixed:fillFixed,needsFixed:needsFixed,casingCapacity:casingCapacity,casingRepair:casingRepair,restoreCasing:restoreCasing,reconcileCasings:reconcileCasings,casingItem:casingItem,casingTarget:casingTarget,placeCasing:placeCasing,feedKey:feedKey,setFeed:setFeed,wallTarget:wallTarget,placeFeed:placeFeed,feedStatus:feedStatus,roomFor:roomFor,roomHole:roomHole,removeWall:removeWall,repairWall:repairWall,restore:restore,pruneInstalled:pruneInstalled,migrate:migrate};
 })(typeof window!=='undefined'?window:globalThis);
 
 ITEM_STORES.registerEntity('multiblock',function(S,m){

@@ -45,6 +45,14 @@
     items.push(TX.clone(item));
    }else return {ok:false,code:'CONFIGURATION_TYPE'};
   }
+  var tools=items.filter(function(item){return root.MACHINE_STORAGE?.isTool(machine,item.k);});
+  if(tools.length&&target===machine){
+   var chosen=MACHINE_STORAGE.virtualSelection(machine,tools);
+   if(!chosen)return {ok:false,code:'CONFIGURATION_ITEM'};
+   if(missingOnly&&machine.processingTools&&!sameValue(machine.processingTools,chosen))return {ok:false,code:'CONFIG_CONFLICT'};
+   values.processingTools=chosen;
+   items=items.filter(function(item){return !MACHINE_STORAGE.isTool(machine,item.k);});
+  }
   if(items.length){
    var current=target.configurationItems||(target.configurationItem?[target.configurationItem]:[]);
    if(missingOnly&&current.length){

@@ -49,6 +49,19 @@
     next.rack=count;
     farm.plots[pos]=count||next.soil||next.bottom?next:null;
   }
+  function changeRack(S,pos,count,exchange) {
+    if (!validPosition(pos)) return {ok:false,code:'PLOT'};
+    const farm=ensure(S), plot=farm.plots[pos], before=plot?.rack||0;
+    if (![0,1,2].includes(count)||plot?.seed||count===before) {
+      return {ok:false,code:'RACK'};
+    }
+    const result=exchange(count-before);
+    if (result.ok) {
+      setRackCount(farm,pos,count);
+      changed(farm);
+    }
+    return result;
+  }
   function place(S,pos,layer,key,source) {
     if (!validPosition(pos)) return {ok:false,code:'PLOT'};
     const farm=ensure(S), plot=farm.plots[pos]||newPlot();
@@ -66,12 +79,7 @@
     if (layer!=='rack') return {ok:false,code:'PLOT'};
     if (key ? key!==rack||!canAddRack(plot) : plot.seed||!plot.rack) return {ok:false,code:'RACK'};
     const consume=key?[{k:rack,n:1}]:[],refund=key?[]:[{k:rack,n:1}];
-    const result=COMMANDS.exchange(S,consume,refund,{source,requireOutputSpace:true});
-    if (result.ok) {
-      setRackCount(farm,pos,plot.rack+(key?1:-1));
-      changed(farm);
-    }
-    return result;
+    return changeRack(S,pos,plot.rack+(key?1:-1),()=>COMMANDS.exchange(S,consume,refund,{source,requireOutputSpace:true}));
   }
   function plant(S,pos,key,source) {
     if (!validPosition(pos)) return {ok:false,code:'PLOT'};
@@ -346,5 +354,5 @@
     for(const farm of FARM_FIELDS.list(S)) tickField(S,farm,fast);
   }
   root.FARMING={ensure,plotAt,revision,rack,limit,soilKeys,bottomKeys,place,plant,useItem,canHarvest,harvest,harvestTo,
-    treat,tend,water,analyze,tick,careInput,careIssue,formatAt,formatPlots,carePlots,plantPlots,canAddRack,rackPlots};
+    treat,tend,water,analyze,tick,careInput,careIssue,formatAt,formatPlots,carePlots,plantPlots,canAddRack,changeRack,rackPlots};
 })(typeof window !== 'undefined' ? window : globalThis);

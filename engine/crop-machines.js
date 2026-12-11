@@ -106,6 +106,7 @@
     choices:equipment.bedTiers.map(t=>[t-1,voltage[t]])}];
   farm.visualPattern=m=>['sssss','sgggs',...Array(m.structureSize?.sections||1).fill('sbbbs'),'ssCss'];
   farm.anchor=m=>({x:2,y:2+(m.structureSize?.sections||1)});
+  farm.minimumEnergyTier=upgrades.minimumEnergyTier;
   farm.materialKey=(m,c,ch)=>ch==='g'?glass:ch==='b'?bed((m.structureSize?.sections||1)+1):casing;
   farm.acceptsFluid=(m,id)=>['water','ic2distilledwater',liquid,enrich].includes(id);
   // All seeds with matching traits are counted together. They remain in the input buses.

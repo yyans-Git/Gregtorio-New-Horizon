@@ -1,15 +1,10 @@
-.factory-crafting-station{display:grid;gap:8px}
-.station-work{display:grid;grid-template-columns:auto 24px 38px;align-items:center;justify-content:center;gap:8px;text-align:center}
++.factory-crafting-station,.station-link-row{display:grid;gap:6px}
 .factory-crafting-station [data-station-grid]{--storage-columns:3;width:116px;margin:0}
-.factory-crafting-station [data-station-result]:disabled{opacity:.55;cursor:default}
-.factory-crafting-station [data-station-tabs] .btn{display:flex;align-items:center;gap:4px;justify-content:center}
-.factory-crafting-station [hidden]{display:none!important}
-.factory-crafting-station input{box-sizing:border-box;width:100%;min-width:0}
-.factory-crafting-station [data-station-chest]{--storage-columns:9}
-.factory-crafting-station [data-station-chest],.factory-crafting-station [data-station-recipes]{max-height:min(240px,35dvh);overflow:auto}
-.factory-crafting-station article{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'name actions' 'ingredients actions';align-items:center;gap:3px 6px;padding:4px 0}
-.factory-crafting-station article>b{grid-area:name;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.factory-crafting-station article>b>span,.factory-crafting-station article>b>i{vertical-align:middle;margin-right:4px}
-.factory-crafting-station article>div{grid-area:actions;white-space:nowrap}
-.station-ingredients{grid-area:ingredients;display:flex;align-items:center;gap:2px;flex-wrap:wrap}
-.station-pagination{display:flex;gap:4px;justify-content:flex-end}
+.station-links-heading,.station-link-row header{display:flex;align-items:center;gap:6px}
+.station-links-heading{justify-content:space-between}
+.station-links-heading[hidden]{display:none}
+.factory-crafting-station [data-station-links]{max-height:min(230px,32dvh);overflow:auto}
+.station-link-row{padding:5px 0}
+.station-link-items{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.station-link-item{position:relative;min-width:24px;min-height:24px}
+.station-link-item i{position:absolute;bottom:0;right:0;font-size:10px;font-style:normal;text-shadow:0 1px 2px #000;color:#fff}

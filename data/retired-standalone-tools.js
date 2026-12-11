@@ -30,6 +30,7 @@ window.GD.retiredStandaloneTools = new Set([
   "GalaxySpace:item.plasmaaxe@100~44136fa355b3678a1146",
   "GalaxySpace:item.plasmapickaxe@100~44136fa355b3678a1146",
   "HardcoreEnderExpansion:schorching_pickaxe@0",
+  "IC2:itemToolCutter@32767",
   "Natura:natura.axe.bloodwood@0",
   "Natura:natura.axe.darkwood@0",
   "Natura:natura.axe.fusewood@0",

@@ -40,15 +40,37 @@
    kinds.forEach(function(kind){Object.keys(b[kind]).forEach(function(cell){var p=b[kind][cell];if(!Number.isInteger(p.connections))freeze(b,kind,cell,idx);});});
   });
  }
+ function removeLegacyFilters(S){
+  if(!S.fx)return;
+  BLUEPRINTS.ensure(S).blueprints.forEach(function(board){
+   ['item','fluid'].forEach(function(kind){
+    Object.values(board[kind]).forEach(function(pipe){
+     if(!pipe||typeof pipe!=='object')return;
+     delete pipe.filter;
+     delete pipe.filterMode;
+    });
+   });
+  });
+ }
+ SAVE_MIGRATIONS.register('gt-pipe-filters',{steps:[removeLegacyFilters]});
  function pruneCovers(S){
   if(!S.fx)return;
   BLUEPRINTS.views(BLUEPRINTS.ensure(S)).forEach(function(b){
    kinds.forEach(function(kind){Object.values(b[kind]||{}).forEach(function(node){
     if(!node||!node.covers)return;var seen=new Set(),list=Array.isArray(node.covers)?node.covers:Object.entries(node.covers).map(function(entry){var c=entry[1];return c&&Object.assign({},c,{side:c.side==null?Number(entry[0]):c.side});});
     node.covers=list.filter(function(c){
-     var spec=c&&COMMANDS.coverSpec(c.k);
-     if(!spec||spec.kind!==kind||!Number.isInteger(c.side)||c.side<0||c.side>3||seen.has(c.side))return false;
-     seen.add(c.side);var period=Math.max(spec.period,c.period||0);Object.assign(c,spec,{period:period});return true;
+     var spec=c&&kind!=='wire'&&PIPE_COVERS.spec(c.k,kind);
+     if(!spec||!Number.isInteger(c.side)||c.side<0||c.side>3||seen.has(c.side))return false;
+     seen.add(c.side);
+     var period=spec.period==null?null:Math.max(spec.period,c.period||0);
+     var passItems=c.passItems,passFluids=c.passFluids;
+     Object.assign(c,spec);
+     if(period!=null)c.period=period;
+     if(spec.type==='plate'){
+      c.passItems=passItems==null?spec.passItems:!!passItems;
+      c.passFluids=passFluids==null?spec.passFluids:!!passFluids;
+     }
+     return true;
     });
    });});
   });

@@ -13,16 +13,25 @@
   if(s.energyCapacity>0)lines.push(format(s.energyCapacity)+' EU');
   return lines.join('\n');
  }
+ function transport(k){
+  var d=GD.logisticsDefinitions[CONTENT.canonicalKey(k)];
+  if(!d)return '';
+  var format=function(n){return n.toLocaleString('zh-CN');};
+  if(d.kind==='wire')return ['电压 '+format(d.voltage)+' EU/t','电流 '+d.amperage+' A','线损 '+d.loss+' EU/格'].join('\n');
+  if(d.kind==='item')return ['每次 '+d.slots+' 组',
+   '输送速度 '+format(d.slots*GAME_TIME.TPS/d.period)+' 组/s'].join('\n');
+  if(d.kind==='fluid'){
+   var rate=d.rate*GAME_TIME.TPS/SIMULATION.LOGISTICS_INTERVAL_TICKS;
+   return ['容量 '+(d.channels>1?d.channels+' × ':'')+format(d.capacity)+' mB',
+     '输送速度 '+format(rate)+' mB/s'+(d.channels>1?'（每通道）':'')].join('\n');
+  }
+  return '';
+ }
  function description(k,installed){
   k=CONTENT.canonicalKey(k);
   if(custom.has(k))return custom.get(k);
-  var lines=[],d=GD.logisticsDefinitions[k];
-  if(d?.kind==='wire')lines.push('线损:'+d.loss+'，电流:'+d.amperage);
-  else if(d?.kind==='item')lines.push('输送速度：'+(d.slots*GAME_TIME.TPS/d.period)+' 组/s');
-  else if(d?.kind==='fluid'){
-   var rate=d.rate*GAME_TIME.TPS/SIMULATION.LOGISTICS_INTERVAL_TICKS;
-   lines.push('输送速度：'+rate.toLocaleString('zh-CN')+' mB/s'+(d.channels>1?'（每通道）':''));
-  }
+  var lines=[],specs=transport(k);
+  if(specs)lines.push(specs);
   var cell=root.FLUID_CONTAINER_ITEMS?.cellText(k);if(cell)lines.push(cell);
   var capacity=hatchCapacity(k,installed);if(capacity)lines.push(capacity);
   var formula=formulas.get(k);if(formula)lines.push(formula);
@@ -30,5 +39,5 @@
  }
  (GD.veins||[]).forEach(function(v){if(/[A-Za-z]/.test(v.name)){var name=GD.items[v.ores[0].key];if(name)v.name=name.replace(/矿石$/,'')+'矿脉';}});
  providers.set('reactor-fuel',function(stack){return root.REACTOR?.fuelLife(stack);});
- root.ITEM_DESCRIPTIONS={get:description,set:function(k,text){custom.set(CONTENT.canonicalKey(k),String(text));},formula:function(k){return formulas.get(CONTENT.canonicalKey(k))||'';},register:function(id,provider){if(providers.has(id)||typeof provider!=='function')throw Error('Invalid item description provider');providers.set(id,provider);},stack:function(stack){if(!stack)return'';return Array.from(providers.values()).map(function(fn){return fn(stack);}).filter(Boolean).join('\n');}};
+ root.ITEM_DESCRIPTIONS={get:description,transport:transport,set:function(k,text){custom.set(CONTENT.canonicalKey(k),String(text));},formula:function(k){return formulas.get(CONTENT.canonicalKey(k))||'';},register:function(id,provider){if(providers.has(id)||typeof provider!=='function')throw Error('Invalid item description provider');providers.set(id,provider);},stack:function(stack){if(!stack)return'';return Array.from(providers.values()).map(function(fn){return fn(stack);}).filter(Boolean).join('\n');}};
 })(typeof window!=='undefined'?window:globalThis);

@@ -76,7 +76,7 @@
    slot(ref('output',row.id,0),'产物',null,'iw-output')+
    slot(ref('hopper',row.id),child?'放入漏斗可将产物收纳进仓库':stationRequired,SMELTERY.hopper)+
    '<div class="sm-lane-foot"><button type="button" class="iw-switch" data-item-controls data-sm-auto="'+id+'" aria-label="自动浇铸" aria-pressed="'+
-    !!child?.automaticCasting+'"'+(!SMELTERY.hasFaucet(child)?' disabled':'')+'><span></span></button>'+
+    !!child?.automaticCasting+'"'+(!(child?.automaticCasting||SMELTERY.canAutoCast(m,child))?' disabled':'')+'><span></span></button>'+
    '<div class="iw-progress" aria-hidden="true"><i data-sm-cast-progress="'+id+'"></i></div></div></article>';
  }
  function recovery(w,children,legacy){
@@ -263,7 +263,8 @@
   }
   if(d.smAuto){
    const child=SMELTERY.child(S,m,SMELTERY.row(m,d.smAuto,S));
-   if(child){child.automaticCasting=!child.automaticCasting;TINKERS_WORKSHOP_UI.changed();}
+   const result=SMELTERY.setAutomatic(m,child,!child?.automaticCasting);
+   if(result.ok)TINKERS_WORKSHOP_UI.changed();else report(result);
    return;
   }
   if(d.smFluid)return report(SMELTERY.selectFluid(m,d.smFluid));

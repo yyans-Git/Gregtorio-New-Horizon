@@ -54,7 +54,7 @@
   p.orderedBusLayout=true;
   p.portNumber=function(m,port,s){if(s.itemIn)return '，'+(+port.face.split(',')[0]+1)+'号';};
   p.materialKey=function(m,c,ch){if(ch==='C')return null;if(c.dy===h-1)return steel;if(c.dy===h-2)return 'asset:modicons/assembly-lines/glass.png';return c.dy===0?grate:assembler;};
-  p.limits=function(m,list){return count(list,'itemOut')<=1&&count(list,'data')<=1;};
+  p.limits=function(m,list,plan,issues){return lineLimits(list,issues,[['itemOut',1],['data',1]]);};
   return p;
  }
  // The native AL display map contains the original ordered inputs. It becomes
@@ -69,14 +69,15 @@
   return s.type==='data'&&f.x===n-1&&f.side===1&&f.y===2;
  };
  al.portReplacesCasing=function(m,s,face){return !s.itemIn&&!(s.itemOut&&face&&face.split(',')[2]==='2');};
- al.limits=function(m,list){return count(list,'itemOut')<=1&&count(list,'data')<=1&&count(list,'energy')<=len(m,5,16);};
+ function lineLimits(list,issues,limits){return limits.map(function(rule){return HATCH_RULES.maximum(list,rule[0],rule[1],issues);}).every(Boolean);}
+ al.limits=function(m,list,plan,issues){return lineLimits(list,issues,[['itemOut',1],['data',1],['energy',len(m,5,16)]]);};
  al.checkPortLayout=function(m,list,errors){
   var n=len(m,5,16),end=list.find(function(p){return MULTIBLOCKS.spec(p.k).itemOut;});
-  if(!end)errors.push('末段缺少输出总线');
+  if(!end)STRUCTURE_CORE.addIssue(errors,'missing','末段缺少输出总线');
   var needed=end&&end.face===(n-1)+',3,2'?n-1:n;
   var installed=new Set(list.filter(function(p){return MULTIBLOCKS.spec(p.k).itemIn;}).map(function(p){return Number(p.face.split(',')[0])+1;}));
   var missing=Array.from({length:needed},function(_,i){return i+1;}).filter(function(i){return !installed.has(i);});
-  if(missing.length)errors.push('第 '+missing.join('、')+' 段缺少输入总线');
+  if(missing.length)STRUCTURE_CORE.addIssue(errors,'missing','第 '+missing.join('、')+' 段缺少输入总线');
  };
  al.portHint='按段号安装输入总线，末段可装输出总线。流体按已装输入仓的段号依次投入。';
  al.capability=function(m,c){c.power=Math.min(c.power,c.voltage*4);c.definition={inputPolicy:'ordered',maxRecipeEUt:c.power};};
@@ -110,8 +111,8 @@
   if(s.fluidIn)return f.side===0||(f.side===3&&f.x===0&&f.y===2);
   return s.type==='energy'&&f.side===3&&f.y===0;
  };
- cal.limits=function(m,list){return count(list,'energy')<=1&&count(list,'itemOut')<=1;};
- cal.checkPortLayout=function(m,list,errors){if(!list.some(function(p){return MULTIBLOCKS.spec(p.k).itemIn&&+p.face.split(',')[0]===0;}))errors.push('第 1 段缺少输入总线');if(!count(list,'itemOut'))errors.push('末段缺少输出总线');};
+ cal.limits=function(m,list,plan,issues){return lineLimits(list,issues,[['energy',1],['itemOut',1]]);};
+ cal.checkPortLayout=function(m,list,errors){if(!list.some(function(p){return MULTIBLOCKS.spec(p.k).itemIn&&+p.face.split(',')[0]===0;}))STRUCTURE_CORE.addIssue(errors,'missing','第 1 段缺少输入总线');if(!count(list,'itemOut'))STRUCTURE_CORE.addIssue(errors,'missing','末段缺少输出总线');};
  
  cal.materialKey=function(m,c,ch){return c.dy===1?'bartworks:BW_GlasBlocks@'+((m.structure&&m.structure.variant.glass||0)+1):c.dy===0?grate:steel;};
  STRUCTURE_UPGRADES.register('circuitassemblyline',[{field:'glass',label:'玻璃',options:['EV','IV','LuV','ZPM','UV'],parts:function(i,m){return[parts('bartworks:BW_GlasBlocks@'+(i+1),2*(m?len(m,2,7):2))];}}]);

@@ -78,7 +78,7 @@
   pattern:[' sssss ','sswwwss','sfwpwfs','sswwwss',' ssCss '],
   materials:[[reinforced,131],[filter,21],[frames+'84',12],[frames+'335',12],[ptfePipe,3]],
   art:{w:'asset:modicons/remaining-industry/clarifier-water.png',f:filter,p:ptfePipe},defaultPorts:[71,81,51,61],minCasing:123,maintenance:false,
-  limits:function(m,ports){return ports.length<=8;},
+  limits:function(m,ports,plan,issues){return STRUCTURE_CORE.maximum(issues,'仓室',ports.length,8);},
   required:['itemIn','itemOut','fluidIn','fluidOut'],filter:20
  });
  unit({

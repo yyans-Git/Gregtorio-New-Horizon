@@ -105,7 +105,7 @@
     return m?.uid === r.chest ? ITEM_TRANSFER.endpoint(S,ref(m,r.index)) : null;
   });
 
-  function command(S, station, input) {
+  function command(S, station, input, returnInput) {
     const chests = scope(S,station);
     if (!chests) return fail('STALE_TARGET');
     const grid = ensure(station), bag = {type:'bag',group:true};
@@ -120,7 +120,9 @@
     }
     if (input.operation === 'return') {
       if (!validGrid || !input.identity) return fail('SOURCE_CHANGED');
-      return ITEM_TRANSFER.move(S,ref(station,index),bag,{swap:false,identity:input.identity});
+      const source = ref(station,index);
+      return returnInput ? returnInput(S,source,input.identity,input.whole) :
+        ITEM_TRANSFER.move(S,source,bag,{swap:false,identity:input.identity});
     }
     if (input.operation === 'clear') {
       const moved = grid.reduce((total,stack,i) => total + (stack ? ITEM_TRANSFER.move(S,ref(station,i),bag,{swap:false}).moved || 0 : 0),0);

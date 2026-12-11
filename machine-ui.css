@@ -73,7 +73,7 @@
 /* Reactor controls share the window with structure ports; neither replaces the
    other during status refresh. The rod grid scales with its own pane. */
 .mxwin[data-machine-behavior="gt_ic2_reactor"] .mx-multi{display:grid;grid-template-columns:minmax(280px,.9fr) minmax(340px,1fr);gap:12px;align-items:start}
-.mxwin[data-machine-behavior="gt_ic2_reactor"] .machine-process{display:none}
+.mxwin[data-machine-behavior="gt_ic2_reactor"] .machine-process:not(:has(>.mb-structure-issues:not([hidden]))){display:none}
 .mxwin[data-machine-behavior="gt_ic2_reactor"] .reactor-panel{margin:0;padding:6px;gap:5px;color:inherit;max-height:none;overflow:visible}
 .mxwin[data-machine-behavior="gt_ic2_reactor"] .rx-meta{display:grid;grid-template-columns:1fr 1fr;font-size:var(--ui-font-support);line-height:1.2;color:inherit;gap:4px 8px}
 .mxwin[data-machine-behavior="gt_ic2_reactor"] .rx-meta>span{white-space:normal;overflow-wrap:anywhere}
@@ -111,6 +111,48 @@
 .machine-window .mx-controller-circuit .cslot{display:flex;align-items:center;justify-content:center;width:34px;height:34px;min-height:0;padding:0;border-radius:5px}
 .mx-controller-circuit .cslot:not(.on) .ic{opacity:.3;filter:grayscale(1)}
 .machine-window .mx-controller-circuit .cgrid{right:0;top:38px;max-width:100%;z-index:20}
+
+/* Processing tool selection floats beside its slot within the native grid. */
+.native-tool-choice{z-index:3}
+.machine-tool-label,.machine-tool-clear{font-size:var(--ui-font-support);line-height:1;white-space:nowrap}
+.machine-tool-label{opacity:.74}
+.native-tool-choice .machine-tool-choice>.ic{
+  max-width:none;max-height:none;margin:0;transform:scale(.78);
+  transform:scale(min(1,calc((18*var(--machine-unit) - 6px)/30px)));
+}
+.machine-tool-icons{display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:1px;width:29px;max-width:100%;pointer-events:none}
+.machine-tool-icons>.ic{flex:none;max-width:calc((100% - 1px)/2);max-height:none;margin:0}
+.machine-native>.machine-tool-picker{
+  --tool-left:calc((var(--tool-x) - var(--native-left))*var(--machine-unit));
+  --tool-right:calc(var(--tool-left) + 18*var(--machine-unit));
+  --tool-room:calc(var(--tool-left) - 5px);
+  --tool-size:clamp(18px,calc((var(--tool-room) - 32px)/6),32px);
+  position:absolute;z-index:8;
+  right:calc(100% - var(--tool-room));
+  top:max(0px,calc((var(--tool-y) - var(--native-top) + 18)*var(--machine-unit) - 2*var(--tool-size) - 16px));
+  display:grid;grid-template-columns:repeat(6,var(--tool-size));grid-template-rows:repeat(2,var(--tool-size));
+  gap:4px;padding:5px;border:1px solid #87907f;border-radius:6px;
+  background:#4f585d;box-shadow:0 6px 18px #0008;
+}
+.machine-native>.machine-tool-picker.from-left{
+  --tool-room:calc(var(--native-width)*var(--machine-unit) - var(--tool-right) - 5px);
+  left:calc(var(--tool-right) + 5px);right:auto;
+}
+.machine-window .machine-tool-picker .mslot{
+  position:relative;appearance:none;box-sizing:border-box;display:grid;place-items:center;
+  width:var(--tool-size);height:var(--tool-size);min-width:0;min-height:0;margin:0;padding:0;
+  border:1px solid #89938270;border-radius:5px;background:#2d3235;color:var(--text);
+  box-shadow:inset 2px 2px 3px #0008,inset -1px -1px 1px #e3eadb24;
+}
+.machine-tool-picker .mslot>.ic{
+  position:absolute;left:50%;top:50%;max-width:none;max-height:none;margin:0;
+  transform:translate(-50%,-50%) scale(.55);
+  transform:translate(-50%,-50%) scale(min(1,calc((var(--tool-size) - 4px)/28px)));
+}
+.machine-window .machine-tool-picker button:not(:disabled):hover{border-color:#ba965a}
+.machine-window :is(.machine-tool-choice[aria-expanded="true"],.machine-tool-picker [aria-pressed="true"]){outline:1px solid #deb46e;outline-offset:0}
+.machine-window .machine-tool-picker :is(.machine-tool-vacancy,button:disabled){opacity:.52;cursor:default}
+.machine-tool-picker .machine-tool-clear{grid-column:6;grid-row:1/span 2;align-self:center}
 
 /* Shared slots and fixed settings area. */
 .machine-shape-storage>div{grid-template-columns:repeat(5,36px);justify-content:center;gap:5px}
@@ -384,7 +426,8 @@
 .mb-port-pane:has(.mb-item-grid):has(.mb-tank-row) .mb-fluid-name{grid-column:2;grid-row:1}
 .mb-port-pane:has(.mb-item-grid):has(.mb-tank-row) .mb-tank-row{grid-column:2;grid-row:2;margin:0}
 .mb-port-pane:has(.mb-item-grid):has(.mb-tank-row) [data-mb-clear-fluid]{grid-column:2;grid-row:3;justify-self:start;align-self:start;margin:0}
-.logistics-multiblock .machine-process{display:none}
+.logistics-multiblock .machine-process:not(:has(>.mb-structure-issues:not([hidden]))){display:none}
+:is(.logistics-multiblock,.mxwin[data-machine-behavior="gt_ic2_reactor"]) .machine-process:has(>.mb-structure-issues:not([hidden]))>:not(.mb-process-line,.mb-structure-issues){display:none}
 .logistics-multiblock.compact-multiblock .mb-interface{height:254px}
 .logistics-multiblock.compact-multiblock .mb-port-pane{height:246px}
 .logistics-multiblock.compact-multiblock .mb-map-host{overflow:visible;display:flex;justify-content:center}
@@ -428,9 +471,20 @@
 .logistics-multiblock .distribution-buffer{max-height:44px}
 
 .multiblock-panel .mb-port-guide{font-size:var(--ui-font-support);line-height:1.4;color:var(--dim);margin:0 0 3px;flex-shrink:0}
-.mb-issues{display:flex;flex-wrap:wrap;align-items:flex-start;gap:3px 6px;margin:0;padding:3px 0;list-style:none;flex:none}
-.mb-issues[hidden]{display:none}
-.mb-issues li{max-width:100%;padding:2px 5px;border:1px solid var(--ui-edge,var(--line));border-radius:4px;color:var(--warn,#e7c999);font-size:var(--ui-font-support);line-height:1.4;overflow-wrap:anywhere}
+.mb-structure-issues {
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));align-items:start;
+ gap:7px 14px;max-height:9em;overflow-y:auto;scrollbar-width:thin;box-sizing:border-box;
+ padding:0 2px;font-size:var(--ui-font-support);line-height:1.42;color:#ed9b89;
+}
+.mb-structure-issues[hidden] {display:none}
+.mb-structure-issues h4 {margin:0 0 2px;font:inherit;font-weight:600;color:inherit}
+.mb-structure-issues ul {margin:0;padding:0;list-style:none;overflow-wrap:anywhere}
+.mb-structure-issues li {margin-bottom:2px}
+.mb-structure-issues section:only-child ul {
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));column-gap:14px
+}
+html[data-ui-skin="light"] #app #popup .mb-structure-issues,
+html[data-ui-skin="light"] #app #popup .mb-structure-issues h4 {color:#973d32}
 
 .mb-ordered-ports{container:assembly-ports / inline-size}
 .compact-multiblock .mb-ordered-ports[data-mb-tab=interfaces]>.mb-interface{

@@ -39,14 +39,18 @@
     const panel = panelOf(m), spec = LINE_STORAGE.spec(m);
     FACTORY.close();
     opened = { uid, S, save };
-    const titleTip = spec?.hopper ? ' data-tip="从上方取物，向下方送出"' : '';
-    const subtitle = spec && !spec.hopper ? '<small>'+spec.slots+' 个槽位</small>' : '';
+    const chest = spec && !spec.hopper;
+    const stockId = ' data-item-controls data-storage-uid="'+esc(uid)+'"';
+    const sort = chest ? '<button type="button" class="btn line-storage-sort"'+stockId+
+      ' data-storage-action="sort" aria-label="整理箱子" data-tip="整理箱子">'+UI_KIT.glyph('sort')+'</button>' : '';
+    const actions = chest ? '<button type="button" class="btn"'+stockId+' data-storage-action="restock">堆叠放入</button>'+
+      '<button type="button" class="btn"'+stockId+' data-storage-action="stow">存入仓库</button>' : '';
     popup.hidden = false;
     popup.classList.add('noback');
     popup.innerHTML = '<div class="box mxwin machine-window line-storage-window"><h3 class="machine-heading">'+
-      iconHtml(m.k,28)+'<span'+titleTip+'>'+esc(nameOf(m.k))+subtitle+'</span></h3>'+
-      '<div class="machine-body">'+(panel?panel.layout:'<div class="line-storage-grid"></div>')+'</div>'+
-      '<div class="foot"><button class="btn" data-popclose="1">关闭</button></div></div>';
+      iconHtml(m.k,28)+'<span>'+esc(nameOf(m.k))+'</span>'+sort+'</h3>'+
+      '<div class="machine-body">'+(panel?panel.layout:'<div class="line-storage-grid"></div>'+(spec?.hopper?'<div class="machine-io-host"></div>':''))+'</div>'+
+      '<div class="foot">'+actions+'<button class="btn" data-popclose="1">关闭</button></div></div>';
     FACTORY.mountMove(popup.querySelector('.foot'),m,S,save);
     if (panel?.bind) panel.bind(popup.querySelector('.machine-body'),m,S,save,refresh);
     refresh();
@@ -73,10 +77,15 @@
     MACHINE_COVERS.ensure(m);
     const spec = LINE_STORAGE.spec(m), grid = box.querySelector('.line-storage-grid');
     grid.style.setProperty('--storage-columns',Math.min(9,spec.slots));
+    if (spec.hopper) MACHINE_IO.mount(box.querySelector('.machine-io-host'),m,opened.S,opened.save);
     const stamp = JSON.stringify(m.ins);
     if (grid._sig === stamp) return;
     UI_KIT.patch(grid,m.ins.map((item,index)=>slot({type:'machine',uid:m.uid,kind:'in',index},item,spec.only?'放入泥土':'')).join(''));
     grid._sig = stamp;
+    if (!spec.hopper) {
+      const empty = !m.ins.some(Boolean);
+      box.querySelectorAll('[data-storage-action]').forEach(button => { button.disabled = empty; });
+    }
   }
 
   function register(behavior,panel) {

@@ -10,14 +10,14 @@
    village:{groups:['village','processing'],facilities:['bench','furnace','smeltery']},
    twilight:{links:['twilight']},
    flowers:{groups:['meadow']}, pasture:{groups:['pasture']},
-   desert:{sources:['dig_sand','gather_cactus']}, oil:{links:['oil']},
+   desert:{sources:['dig_sand','gather_cactus']}, oil:{},
    netherGate:{links:['nether']}, slime:{links:['slime']},
    wilds:{groups:['wilds'],links:['end']}, boss:{groups:['adventure']}
   },
   nether:{
-   wilds:{groups:['nether','wilds'],links:['processing']},
+   wilds:{groups:['nether','wilds'],sources:['mine_netherrack'],links:['processing']},
    fortress:{groups:['fortress']},
-   lava:{sources:['hunt_ghasts','hunt_magma_cubes']},
+   lava:{sources:['get_nether_lava','hunt_ghasts','hunt_magma_cubes']},
    mines:{groups:['smallOres','veinSources'],links:['veins']}
   },
   twilight:{
@@ -30,7 +30,7 @@
    outer:{groups:['wilds']}
   }
  };
- const discoveryOnly=new Set(['find_liquid_oil','slime_island_search','locate_stronghold']);
+ const discoveryOnly=new Set(['slime_island_search','locate_stronghold']);
  const noSources=[];
  const empty={facilities:[],links:[],sources:noSources};
  const explicit=new Map();

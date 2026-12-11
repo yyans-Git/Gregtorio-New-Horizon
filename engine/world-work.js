@@ -10,6 +10,7 @@
   'minecraft:reeds':{hardness:0,harvest:true},'minecraft:red_flower':{hardness:0,harvest:true},'minecraft:yellow_flower':{hardness:0,harvest:true},'minecraft:nether_wart':{hardness:0,harvest:true},'minecraft:cactus':{hardness:.4,harvest:true},'minecraft:glowstone':{hardness:.3,harvest:true},'minecraft:stone':{hardness:1.5,tool:'pick',harvest:false},
   'TConstruct:GravelOre':{hardness:3,tool:'shovel',harvest:false},'dreamcraft:ZincGravelOre':{hardness:3,tool:'shovel',harvest:false},
   'minecraft:obsidian':{hardness:50,tool:'pick',harvest:false},'TConstruct:slime.gel':{hardness:.5,harvest:true},
+  'minecraft:netherrack':{hardness:.4,tool:'pick',harvest:false},
   'minecraft:end_stone':{hardness:3,tool:'pick',harvest:false},
   'TwilightForest:tile.TFAuroraBrick':{hardness:2,tool:'pick',harvest:false}
  };
@@ -33,13 +34,15 @@
  Object.keys(sourceBlocks).forEach(function(id){var d=ACTIVITIES.definitions[id];if(d){d.breakBlock=sourceBlocks[id];d.time=breakTicks(d.breakBlock,null)/20;}});
  root.WORK_TIME={blocks:blocks,profile:profile,toolType:toolType,usable:usable,speed:speed,best:best,breakTicks:breakTicks,seconds:seconds};
 
- var washTicks=40;
+ var washTicks=40, washMaxPots=16, washStackLimit=null;
+ function washCapacity(key){return washStackLimit??CORE.maxStack(key);}
+ function setWashStackLimit(limit){washStackLimit=limit;}
  function washing(S){if(!S.riverWash){var old=MECHANISMS.ensure(S).deployments.cauldron;S.riverWash={version:1,seq:old?1:0,pots:old?[{id:'pot1',input:null,output:null,progress:0}]:[]};delete MECHANISMS.ensure(S).deployments.cauldron;}return S.riverWash;}
  function pot(S,id){return washing(S).pots.find(function(p){return p.id===id;});}
  function washRecipe(k){return FIELDWORK.lists.wash.find(function(r){return C.matches(r.input,k);});}
- function addPot(S){var w=washing(S);if(w.pots.length>=16)return{ok:false,code:'LIMIT'};var r=COMMANDS.exchange(S,[{k:'minecraft:cauldron@0',n:1}],[]);if(r.ok)w.pots.push({id:'pot'+(++w.seq),input:null,output:null,progress:0});return r;}
+ function addPot(S){var w=washing(S);if(w.pots.length>=washMaxPots)return{ok:false,code:'LIMIT'};var r=COMMANDS.exchange(S,[{k:'minecraft:cauldron@0',n:1}],[]);if(r.ok)w.pots.push({id:'pot'+(++w.seq),input:null,output:null,progress:0});return r;}
  function removePot(S,id){var w=washing(S),p=pot(S,id);if(!p)return{ok:false,code:'SLOT'};if(p.input||p.output||p.progress)return{ok:false,code:'CONTENTS'};var r=COMMANDS.returnItems(S,[{k:'minecraft:cauldron@0',n:1}],{drops:true});if(r.ok){w.pots=w.pots.filter(function(q){return q!==p;});ACTION_QUEUE.ensure(S).forEach(function(a){if(a.type==='riverwash'&&a.goals){a.target=Math.max(a.done||0,a.target-(a.goals[id]||0));delete a.goals[id];}});}return r;}
- function depositWash(S,id,k,n){var p=pot(S,id);if(!p)return{ok:false,code:'SLOT'};if(!washRecipe(k))return{ok:false,code:'RECIPE'};if(p.input&&p.input.k!==C.canonicalKey(k))return{ok:false,code:'CONTENTS'};var arr=[p.input],r=COMMANDS.deposit(S,CORE.slotBox(arr),k,n,{index:0});if(r.ok)p.input=arr[0];return r;}
+ function depositWash(S,id,k,n,source){var p=pot(S,id);if(!p)return{ok:false,code:'SLOT'};if(!washRecipe(k))return{ok:false,code:'RECIPE'};if(p.input&&p.input.k!==C.canonicalKey(k))return{ok:false,code:'CONTENTS'};var arr=[p.input],r=COMMANDS.deposit(S,CORE.slotBox(arr),k,n,{index:0,source});if(r.ok)p.input=arr[0];return r;}
  function takeWash(S,id,field,n){var p=pot(S,id);if(!p||!['input','output'].includes(field))return{ok:false,code:'SLOT'};var arr=[p[field]],r=COMMANDS.withdraw(S,arr,0,n);if(r.ok){p[field]=arr[0];if(field==='input'&&!p.input)p.progress=0;}return r;}
  function washBatch(S){
   var goals={},keys={},total=0;
@@ -73,7 +76,7 @@
    if(!p.input||a.keys&&p.input.k!==a.keys[p.id]){a.goals[p.id]=0;continue;}
    var recipe=washRecipe(p.input.k);
    if(!recipe){a.goals[p.id]=0;continue;}
-   var limit=CORE.maxStack(recipe.output);
+   var limit=washCapacity(recipe.output);
    if(p.output&&(p.output.k!==recipe.output||p.output.n+recipe.n>limit)){full++;continue;}
    running++;
    p.progress=root.GAME_TIME?GAME_TIME.elapsed(S,p.progress,period,dt):(p.progress||0)+dt;
@@ -107,9 +110,9 @@
  }
  ITEM_TRANSFER.register('wash',function(S,r){
   var p=pot(S,r.pot);if(!p||!['input','output'].includes(r.kind))return null;
-  return {get:function(){return p[r.kind]||null;},set:function(v){var old=p[r.kind];p[r.kind]=v;if(r.kind==='input'&&(!v||old&&old.k!==v.k))p.progress=0;},accepts:function(s){return !s.entityUid&&r.kind==='input'&&!!washRecipe(s.k);}};
+  return {get:function(){return p[r.kind]||null;},set:function(v){var old=p[r.kind];p[r.kind]=v;if(r.kind==='input'&&(!v||old&&old.k!==v.k))p.progress=0;},accepts:function(s){return !s.entityUid&&r.kind==='input'&&!!washRecipe(s.k);},cap:function(s){return washCapacity(s.k);}};
  });
- root.RIVER_WASH={ticksPerItem:washTicks,ensure:washing,pot:pot,recipe:washRecipe,add:addPot,remove:removePot,deposit:depositWash,take:takeWash,enqueue:enqueueWash,step:stepWash,estimateSeconds:estimateWash};
+ root.RIVER_WASH={ticksPerItem:washTicks,maxPots:washMaxPots,capacity:washCapacity,setStackLimit:setWashStackLimit,ensure:washing,pot:pot,recipe:washRecipe,add:addPot,remove:removePot,deposit:depositWash,take:takeWash,enqueue:enqueueWash,step:stepWash,estimateSeconds:estimateWash};
  (TINKER_TOOLS.definitions||[]).forEach(function(d){d.worldOnly=true;d.worldWorkbench=true;d.autoItems=false;});DEFS.rebuild();
  root.WORLD_WORK={migrate:migrate,retireRepeatWash:retireRepeatWash};
 })(typeof window!=='undefined'?window:globalThis);

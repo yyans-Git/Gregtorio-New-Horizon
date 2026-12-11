@@ -18,8 +18,7 @@
   portHint:'用 GT 线缆给中子加速器供电，在中子传感器里设置目标动能。',
   definition:{energyCapacity:0,startEnergy:0,noOverclock:true,inputIsolationFixed:false,runSwitch:true,compactMultiblock:true,uiPanels:['neutron_beam']},
   allowed:function(m,f,s){return !s.steamComponent&&['itemIn','itemOut','fluidIn','fluidOut','neutronSensor','neutronAccelerator'].includes(s.type);},
-  limits:function(m,ports){return ports.filter(function(h){return MB.spec(h.k).type==='neutronSensor';}).length<=1;},
-  portRequirements:{neutronAccelerator:1,neutronSensor:{min:1,max:1},fluidIn:1,fluidOut:1}
+  portRequirements:{neutronAccelerator:1}
  });
  function beam(m){return m.neutronBeam||0;}
  function validTarget(value){return Number.isInteger(value)&&value>=0&&value<=maxTarget;}

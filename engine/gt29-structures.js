@@ -5,6 +5,7 @@
   const prefix = 'gregtech:gt.blockmachines@';
   const profiles = new Map();
   const offsets = [[0,-1],[1,0],[0,1],[-1,0]];
+  const ordinaryHatches=new Set(['energy','steam','itemIn','itemOut','fluidIn','fluidOut']);
   const materialTools = new Set(['maintenance', 'muffler']);
   const forks = {
     [prefix + '15552']: [prefix + '792', 'gt.recipe.press', 'industrialformingpress29'],
@@ -96,6 +97,41 @@
     }
   }
 
+  function projectRearHatches(layout) {
+    const front=new Set(),perimeter=[];
+    layout.rows.forEach((row,y)=>[...row].forEach((symbol,x)=>{
+      const material=layout.materials[symbol];
+      if (!material) return;
+      const textureKeys=Array.isArray(material[0])?material[0]:[material[0]];
+      offsets.forEach(([dx,dy],side)=>{
+        const next=layout.rows[y+dy]?.[x+dx];
+        if(next&&next!==' ')return;
+        material[2].forEach(role=>front.add(role));
+        if(!textureKeys.some(key=>/\$water|\$lava|\$glass|mcb:|:glass|:BW_GlasBlocks|\.blockframes/.test(key)))
+          perimeter.push(x+','+y+','+side);
+      });
+    }));
+    const supported=new Set([...layout.faces.values()].flat());
+    const source=new Set(Object.values(layout.materials).flatMap(material=>material[2]));
+    const concealed=[...source].filter(role=>ordinaryHatches.has(role)&&supported.has(role)&&!front.has(role));
+    if(!concealed.length)return;
+    for(const id of perimeter){
+      const roles=layout.faces.get(id)||[];
+      if(roles.every(role=>ordinaryHatches.has(role)))layout.faces.set(id,[...new Set([...roles,...concealed])]);
+    }
+  }
+  function retireInteriorFaces(layout) {
+    const retired = new Map();
+    for (const [id, roles] of layout.faces) {
+      const [x,y,side] = id.split(',').map(Number), [dx,dy] = offsets[side];
+      if (layout.rows[y+dy]?.[x+dx] !== ' ') continue;
+      retired.set(id, roles);
+      layout.faces.delete(id);
+      for (const preferred of layout.defaultPorts.values()) preferred.delete(id);
+    }
+    return retired;
+  }
+
   function profileFor(key, variants, old, filterPort) {
     const out = { ...old, key, native29: true, renderWithItemIcons: true };
     function layoutFor(m, v) {
@@ -122,27 +158,40 @@
       if (extraSteamInput) ports.push({ k: prefix + '51', n: 1 });
       return ports;
     }
-    if (extraSteamInput) out.portRequirements = { ...out.portRequirements, fluidIn: 1 };
+    // The projection retains its optional input socket. Quick assembly does
+    // not buy it, and the existing casing ledger keeps the same counts.
     if (key === prefix + '792') out.modes = null;
     if (key === prefix + '850') out.modes = old.modes?.filter(m => m.map !== 'gt.recipe.chemicalbath');
     if (variants.length === 2) out.dimensions = [{ key:'maceratorSize', label:'结构级别', min:1, max:2, initial:1 }];
     const sample = old.build({});
-    for (const config of variants) portTypes(config, ports(sample));
+    const retiredFaces = new Map();
+    for (const config of variants) {
+      portTypes(config, ports(sample));
+      projectRearHatches(config);
+      if (key === prefix + '998') retiredFaces.set(config, retireInteriorFaces(config));
+    }
     if (key in forks) MULTIBLOCKS.registerShape(out.id, variants[0].shape);
     out.visualPattern = m => layoutFor(m).rows;
     out.shape = (m, v) => layoutFor(m,v).shape;
-    out.portFace = (x,y,dir,m) => layoutFor(m).faces.has(x + ',' + y + ',' + dir);
+    // Installed hatches in old chemical plants keep their original face until removed.
+    const retiredFace = (m,id) => retiredFaces.get(layoutFor(m))?.get(id);
+    const oldPort = (m,id) => retiredFace(m,id) && MULTIBLOCKS.at(m,id);
+    out.portFace = (x,y,dir,m) => {
+      const id = x + ',' + y + ',' + dir;
+      return layoutFor(m).faces.has(id) || !!oldPort(m,id);
+    };
     out.allowedFace = (m,f,s) => {
       if (steam && (s.type === 'itemIn' || s.type === 'itemOut') && !s.steamComponent) return false;
       if (out.portRequirements?.[s.type]?.max === 0) return false;
-      return !!layoutFor(m).faces.get(f.id)?.includes(s.type);
+      return !!layoutFor(m).faces.get(f.id)?.includes(s.type) ||
+        oldPort(m,f.id)?.k === (s.k || s.key) && retiredFace(m,f.id)?.includes(s.type) === true;
     };
     out.portChoices = (m,k,faces) => {
       const preferred = layoutFor(m).defaultPorts.get(MULTIBLOCKS.spec(k).type);
       if (!preferred) return faces;
       return faces.slice().sort((a,b) => Number(preferred.has(b.id))-Number(preferred.has(a.id)));
     };
-    if (old.catalog) out.limits = (m,list,plan) => !old.catalog.limits || old.catalog.limits(m,list,plan);
+    if (old.catalog) out.limits = (m,list,plan,issues) => !old.catalog.limits || old.catalog.limits(m,list,plan,issues);
     if (key === prefix + '31073') out.limits = null;
     if (key === prefix + '31073') out.faceHint = (m,f) => out.allowedFace(m,f,{type:'turbineRotor'}) ? '转子仓' : null;
     out.materialKey = (m,c) => {
@@ -179,7 +228,8 @@
         fixed.set(casing, fixed.get(casing) - reductions.reduce((total,row) => total + row[1],0));
       }
       const auxiliary = raw.parts.filter(p => p.k === prefix + '90' || p.k === prefix + '91');
-      return { ...raw, parts: [...fixed].filter(row => row[1]).map(([k,n]) => ({k,n})).concat(hatches,auxiliary) };
+      const installedByPreset = extraSteamInput ? hatches.filter(p => MULTIBLOCKS.spec(p.k).type !== 'fluidIn') : hatches;
+      return { ...raw, parts: [...fixed].filter(row => row[1]).map(([k,n]) => ({k,n})).concat(installedByPreset,auxiliary) };
     };
     const groupParts = (field, i, m, matches) => out.build({ ...variantFor(m || {}), [field]:i }).parts.filter(part => matches(part.k));
     const groups = [];

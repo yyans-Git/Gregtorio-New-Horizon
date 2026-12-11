@@ -4,15 +4,37 @@
  function selfDrawn(k){return !!((root.GD&&GD.selfDrawnMultiblocks)||[]).some(function(x){return x===k;});}
  function missing(m){var d=DEFS.of(m.k),p=STRUCTURES.profile(m);return !!(d&&d.multiblock&&!selfDrawn(m.k)&&!layouts[d.structureProfile]&&!(p&&p.visualPattern));}
  function cell(m,c){if(c.lx!=null)c=Object.assign({},c,{dx:c.lx,dy:c.ly});var l=layout(m),s=MULTIBLOCKS.shape(m);if(!l)return null;if(s.room)return c.dx===s.cx&&c.dy===s.cy?'C':'s';if(DEFS.of(m.k).layeredOutputs)return c.dy===s.h-1&&c.dx===s.cx?'C':'s';return l.rows[c.dy]&&l.rows[c.dy][c.dx]||'s';}
+ // Special painted faces present in modicons/phase84. Other roles use their actual block material.
+ var paintedFaces={
+  B:new Set('smeltery'.split(' ')),
+  F:new Set('advancedcoke coke rcboiler rcoven'.split(' ')),
+  J:new Set('smeltery'.split(' ')),
+  a:new Set('algae'.split(' ')),
+  b:new Set('gtboiler rcboiler'.split(' ')),
+  d:new Set('smeltery'.split(' ')),
+  f:new Set('oilrig steamhammer steampump'.split(' ')),
+  g:new Set('biovat brewery extractor megaebf rctank smeltery steamfuser steammixer steamwasher'.split(' ')),
+  h:new Set('steamhammer steamsquasher'.split(' ')),
+  m:new Set('chemicalplant'.split(' ')),
+  p:new Set('canner chemicalplant extractor gtboiler oilrig steammixer steampump'.split(' ')),
+  q:new Set('sifter'.split(' ')),
+  r:new Set('steamcentrifuge steamgrinder'.split(' ')),
+  s:new Set('advancedcoke algae biovat brewery canner chemicalplant cleanroom coke cracker ebf extractor extremeentitycrusher gtboiler implosion industrialautoclave industrialcentrifuge industrialcuttingmachine industrialmacerator industrialmaterialpress industriawashplant lapotronicsupercapacitor largecombustionengine largegasturbine largeheatexchanger lcr megaebf megafreezer megatower multismelter oilrig oredrillingplant primitive pyro rcboiler rcoven rctank sifter smeltery steamcentrifuge steamfuser steamgrinder steamhammer steammixer steampump steamsquasher steamwasher tower turbine vacuum watercollector'.split(' ')),
+  t:new Set('smeltery'.split(' ')),
+  u:new Set('turbine'.split(' ')),
+  v:new Set('rctank'.split(' '))
+ };
  function tile(m,c){var l=layout(m);if(!l)return null;var ch=cell(m,c),v=m.structure&&m.structure.variant||m.buildPlan||{},id=DEFS.of(m.k).structureProfile;
-  if(ch==='C'||ch==='~')return controller(m);
+  var s=MULTIBLOCKS.shape(m);
+  if((c.lx??c.dx)===s.cx&&(c.ly??c.dy)===s.cy)return controller(m);
   var material=materialKey(m,c),native29=STRUCTURES.profile(m)?.native29&&root.GT29_STRUCTURES.icons[material];if(native29)return 'asset:'+native29;if(material&&(material.indexOf('asset:')===0||texture(material)||STRUCTURES.profile(m)?.renderWithItemIcons||ch==='s'||ch==='c'))return material;
   if(ch==='c')return 'gregtech:gt.blockcasings5@'+(v.coil||0);
   if(ch==='s'&&v.pressure===1)return 'gregtech:gt.blockcasings2@0';
   if(ch==='p'&&v.pressure===1)return 'asset:modicons/phase84/steel-pipe.png';
   if(ch==='r'&&v.pressure===1)return 'asset:modicons/phase84/steel-gearbox.png';
   if(id==='largeboiler_steel'&&ch==='s')return 'gregtech:gt.blockcasings2@0';
-  return 'asset:modicons/phase84/'+l.id+'-'+ch+'.png';
+  if(paintedFaces[ch]?.has(l.id))return 'asset:modicons/phase84/'+l.id+'-'+ch+'.png';
+  return material||STRUCTURES.plan(m)?.parts?.[0]?.k||null;
  }
  function materialKey(m,c){if(c.lx!=null)c=Object.assign({},c,{dx:c.lx,dy:c.ly,lx:undefined,ly:undefined});var l=layout(m);if(!l)return null;var ch=cell(m,c),v=m.structure&&m.structure.variant||m.buildPlan||{},p=STRUCTURES.profile(m),id=DEFS.of(m.k).structureProfile;
   if(p.materialKey){var native=p.materialKey(m,c,ch);if(native)return native;}
@@ -27,5 +49,17 @@
  }
  function texture(k){if(GD.nativeBlockFaces&&GD.nativeBlockFaces[k])return GD.nativeBlockFaces[k];var match=/^gregtech:gt.blockcasings11@([0-7])$/.exec(k);if(match)return 'modicons/phase84/item-pipe-'+match[1]+'.png';var files={'miscutils:gtplusplus.blockcasings.2@5':'sifter-s','gregtech:gt.blockcasings2@12':'bronze-pipe','gregtech:gt.blockcasings2@13':'steel-pipe','gregtech:gt.blockcasings3@13':'bronze-firebox','gregtech:gt.blockcasings3@14':'steel-firebox'};return files[k]?'modicons/phase84/'+files[k]+'.png':null;}
  function controller(m){if(root.MACHINE_VISUALS){var nativeFace=MACHINE_VISUALS.front(m,MACHINE_VISUALS.active(m),true);if(nativeFace)return 'asset:'+nativeFace;}var p0=STRUCTURES.profile(m);if(p0&&p0.controllerIcon)return 'asset:'+p0.controllerIcon;if(p0?.renderWithItemIcons)return m.k;if(DEFS.of(m.k).structureProfile==='cleanroom')return 'asset:'+GD.gridFaceIcons[m.k];var native=GD.steamControllerFaces&&GD.steamControllerFaces[m.k],variant=m.structure&&m.structure.variant||m.buildPlan||{};if(native)return 'asset:'+native[variant.pressure===1?'steel':'bronze'];if(DEFS.of(m.k).structureProfile==='blastfurnace')return 'asset:modicons/presentation/faces/gt_1000_front.png';if(DEFS.of(m.k).structureProfile==='railcraft_cokeoven')return m.k;var l=layout(m);if(!l)return null;var hasController=l.rows.some(function(row){return row.includes('C');});if(!hasController)return 'asset:modicons/phase84/'+l.id+'-s.png';if(DEFS.of(m.k).structureProfile==='largeboiler_steel')return 'asset:modicons/phase84/gtboiler-C-steel.png';return 'asset:modicons/phase84/'+l.id+'-C'+(l.id.indexOf('steam')===0&&m.structure&&m.structure.variant.pressure===1?'-steel':'')+'.png';}
- root.MULTIBLOCK_VISUALS={missing:missing,tile:tile,controller:controller,materialKey:materialKey,texture:texture};
+ function portFace(key){
+  var spec=MULTIBLOCKS.spec(key);
+  return spec?.type==='feedthrough'?'asset:modicons/feedthrough/'+DEFS.tagOf(spec.tier)+'.png':undefined;
+ }
+ function feedthroughs(m){
+  var cells=new Map();
+  for(var port of MULTIBLOCKS.ports(m)){
+   var art=portFace(port.k);
+   if(art)cells.set(port.face.split(',').slice(0,2).join(','),{key:port.k,art:art});
+  }
+  return cells;
+ }
+ root.MULTIBLOCK_VISUALS={portFace:portFace,feedthroughs:feedthroughs,missing:missing,tile:tile,controller:controller,materialKey:materialKey,texture:texture};
 })(typeof window!=='undefined'?window:globalThis);

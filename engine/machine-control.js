@@ -22,12 +22,22 @@
   m.status=Object.assign({},reason,{text:(reason.text||'机器无法继续工作').replace(/已暂停|燃烧暂停/g,'已停机').replace('补水后继续','补水后手动开机')});
   m.workStopReason=Object.assign({},m.status);
  }
+ function repairedStructure(m,d,status){return !!(d?.requiresStructure&&m.structure?.formed&&status?.code==='STRUCTURE');}
+ function stopReason(m,d){return repairedStructure(m,d,m.workStopReason)?null:m.workStopReason;}
+ function displayStatus(m,d){
+  return repairedStructure(m,d,m.status)?(allowed(m,d)?null:{code:'DISABLED',text:'已关机'}):m.status;
+ }
  function before(m,d){
   if(!controlled(d,m)){m.enabled=true;return true;}
   ensure(m,d);
   if(m.workAllowed&&m.workStopped){m.workStopped=false;delete m.workStopReason;if(m.job)m.status={code:'RUNNING',text:'加工中'};}
   m.enabled=!m.workStopped&&(m.workAllowed||!!m.job);
-  if(!m.enabled){if(m.workStopReason)m.status=m.workStopReason;else if(!m.status||m.status.code!=='DISABLED')m.status={code:'DISABLED',text:'已关机'};return false;}
+  if(!m.enabled){
+   var reason=stopReason(m,d);
+   if(!reason&&m.workStopReason)delete m.workStopReason;
+   if(reason)m.status=reason;else if(m.status?.code!=='DISABLED')m.status={code:'DISABLED',text:'已关机'};
+   return false;
+  }
   if(m.job&&d.requiresStructure&&!(m.structure&&m.structure.formed)){stop(m,{code:'STRUCTURE',text:'结构不完整，已停机'});return false;}
   return true;
  }
@@ -39,5 +49,5 @@
   if(!m.job&&!m.workAllowed){m.enabled=false;if(!m.workStopReason)m.status={code:'DISABLED',text:'已关机'};return true;}
   return false;
  }
- root.MACHINE_CONTROL={stop:stop,small:small,smallOff:smallOff,controlled:controlled,allowed:allowed,ensure:ensure,set:set,before:before,after:after};
+ root.MACHINE_CONTROL={stop:stop,stopReason:stopReason,displayStatus:displayStatus,small:small,smallOff:smallOff,controlled:controlled,allowed:allowed,ensure:ensure,set:set,before:before,after:after};
 })(typeof window!=='undefined'?window:globalThis);

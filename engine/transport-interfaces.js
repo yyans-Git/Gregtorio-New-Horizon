@@ -26,9 +26,10 @@
  }
  function inputSide(N,m,side,kind){var d=N.instance(m);return !!d&&!d.pipeOnly&&exposed(N,m,side,kind,'import')&&(!!m._port||kind==='fluid'&&d.allFluidInputs||m.allowInputFromOutputSide||(m.outFace==null?1:m.outFace)!==side);}
  function outputSide(N,m,side,kind){return exposed(N,m,side,kind,'export');}
+ function supportsOutputInput(d){return DEFS.canSetOutput(d)&&d.fixedItemInputFace==null&&(!d.generator||supportsFuelOutlet(d));}
  function setOutputInput(S,m,enabled){
   var d=DEFS.of(m.k);
-  if(typeof enabled!=='boolean'||!DEFS.canSetOutput(d)||(d.generator&&!supportsFuelOutlet(d)))return false;
+  if(typeof enabled!=='boolean'||!supportsOutputInput(d))return false;
   m.allowInputFromOutputSide=enabled;
   if(enabled&&supportsFuelOutlet(d)&&S.fx?.autoConnect&&ENTITIES.isGrid(m)){
    var face=m.outFace??1,board=BLUEPRINTS.active(S);
@@ -47,6 +48,7 @@
  function capacityForItem(cap,k){return (typeof cap==='function'?cap(k):cap)??Infinity;}
  function acceptsItem(N,m,k,options){
   if(m._owner)return acceptsItem(N,m._owner,k,options);var d=N.instance(m);if(!d)return false;
+  if(options?.manual&&root.MACHINE_STORAGE?.isTool(m,k))return false;
   var behavior=root.ENGINE.behaviors&&ENGINE.behaviors[d.behavior];if(behavior&&behavior.acceptsItemAt&&options&&options.index!=null)return behavior.acceptsItemAt(m,k,options.index);if(behavior&&behavior.acceptsItem)return behavior.acceptsItem(m,k,options);
   if(m.itemFilter&&m.itemFilter.length&&!m.itemFilter.some(function(x){return N.content.matches(x,k);}))return false;
   var item=N.content.item(k);if(item&&item.id==='gregtech:gt.integrated_circuit'&&(d.controlCircuit||root.MULTIBLOCKS&&MULTIBLOCKS.live(m)))return true;
@@ -83,6 +85,18 @@
   };
   return handler;
  }
+ // A new ingredient gets the first empty slot. If it is already present, only
+ // that slot is exposed to the sender, even when the stack is full.
+ function singleStackInputIndex(slots,count,item){
+  var key=CONTENT.canonicalKey(item.k),firstEmpty=-1;
+  for(var i=0;i<count;i++){
+   var stack=slots[i];
+   if(stack){
+    if(!CORE.isInstance(stack)&&(stack.k===key||CONTENT.canonicalKey(stack.k)===key))return i;
+   }else if(firstEmpty<0)firstEmpty=i;
+  }
+  return firstEmpty;
+ }
  function machineItems(c,m){
   var N=c.network,d=N.instance(m),item=c.payload;if(!d)return null;
   if(c.direction==='export')return exposed(N,m,c.side,'item','export')&&m.outs&&d.slots.out>0?itemHandler(m.outs,box(N,m,'out'),m):null;
@@ -93,7 +107,12 @@
   else if(behavior&&behavior.acceptsItemAt){for(var i=0;i<d.slots.in;i++)if(behavior.acceptsItemAt(m,item.k,i))indices.push(i);if(!indices.length)return null;}
   else{
    while(m.ins.length<d.slots.in)m.ins.push(null);
-   return itemHandler(m.ins,CORE.slotBox(m.ins),m);
+   var singleStack=d.slots.in>1&&d.behavior==='batch_processor'&&d.key.startsWith('gregtech:gt.blockmachines@')&&
+    !d.multiblock&&!d.requiresStructure&&!m._port;
+   if(!singleStack||CORE.isInstance(item))return itemHandler(m.ins,CORE.slotBox(m.ins),m);
+   var index=singleStackInputIndex(m.ins,d.slots.in,item);
+   if(index<0)return null;
+   indices=[index];
   }
   var selected=CORE.slotBox(indices.map(function(i){return m.ins[i]||null;}));
   var handler=itemHandler(m.ins,selected,m,function(){indices.forEach(function(i,n){m.ins[i]=selected.arr[n];});},indices);
@@ -194,5 +213,5 @@
   var c={network:N,state:S,machine:m,kind:kind,index:index};for(var i=0;i<adapters.length;i++)if(adapters[i].manual){var h=adapters[i].manual(c);if(h!==undefined)return h;}
   var d=N.instance(m),role=kind==='energy'?'energy':kind==='fout'&&!d.sharedFluidStorage?'output':'input',h=machineFluid(N,m,role);if(h)h.indices=[index];return h;
  }
- root.TRANSPORT_PORTS={register:register,supports:supports,relay:relay,resolve:resolve,fluidResources:fluidResources,covers:covers,near:near,coverKind:coverKind,coverAllows:coverAllows,inputSide:inputSide,outputSide:outputSide,supportsFuelOutlet:supportsFuelOutlet,fuelInputAtOutlet:fuelInputAtOutlet,setOutputInput:setOutputInput,box:box,acceptsItem:acceptsItem,acceptsFluid:acceptsFluid,inputTankCaps:inputTankCaps,itemHandler:itemHandler,withItemSlotPlan:withItemSlotPlan,itemRoom:itemRoom,itemSlotCap:itemSlotCap,capacityForItem:capacityForItem,moveItem:moveItem,moveFluid:moveFluid,sameFluidStorage:sameFluidStorage,machineFluid:machineFluid,fluidParts:fluidParts,fluidSlots:fluidSlots,fluidPlan:fluidPlan,manualFluid:manualFluid};
+ root.TRANSPORT_PORTS={register:register,supports:supports,relay:relay,resolve:resolve,fluidResources:fluidResources,covers:covers,near:near,coverKind:coverKind,coverAllows:coverAllows,inputSide:inputSide,outputSide:outputSide,supportsFuelOutlet:supportsFuelOutlet,supportsOutputInput:supportsOutputInput,fuelInputAtOutlet:fuelInputAtOutlet,setOutputInput:setOutputInput,box:box,acceptsItem:acceptsItem,acceptsFluid:acceptsFluid,inputTankCaps:inputTankCaps,itemHandler:itemHandler,withItemSlotPlan:withItemSlotPlan,itemRoom:itemRoom,itemSlotCap:itemSlotCap,capacityForItem:capacityForItem,moveItem:moveItem,moveFluid:moveFluid,sameFluidStorage:sameFluidStorage,machineFluid:machineFluid,fluidParts:fluidParts,fluidSlots:fluidSlots,fluidPlan:fluidPlan,manualFluid:manualFluid};
 })(typeof window!=='undefined'?window:globalThis);

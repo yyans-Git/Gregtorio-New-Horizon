@@ -1,6 +1,5 @@
 /* Gregtorio:New Horizon —— 游戏逻辑
  *
- * 设计依据：D:\Games\MC\fangzhiNH\放置版设计\00_已定方案.md
  *
  * 术语（用户定，别搞混）：
  *   合成     = crafting，工作台上用手搓的。即时、不占动作槽。kind='craft'
@@ -18,7 +17,6 @@ const $ = s => document.querySelector(s);
 
 /* ============================ 常量 ============================ */
 
-const INV_SLOTS = 46;          // 与原版 NH 一致，故意限制挖矿效率
 const CHEST_SLOTS = 27;        // 一个箱子 27 格，和原版箱子一样。箱子各装各的
 const STACK = 64;
 
@@ -151,7 +149,7 @@ const S = {
   itemCursor: null,
   workbench: {schema:1,slots:Array(9).fill(null)},
   t: Date.now(),
-  inv: new Array(INV_SLOTS).fill(null),   // {k,n}
+  inv: new Array(PAGE_SAVE.inventorySlots).fill(null),   // {k,n}
   tools: {},                              // 工具墙：类型 id -> {k,n}
   chests: [],                             // 箱子。一个个独立的 27 格容器，各装各的
   actionQueue: [], actionSequence:0, worldFlowVersion:1, veinSequence:0,
@@ -543,7 +541,7 @@ function needBench(r) {
   }
   return r.slots.length > 4;
 }
-function benchLocked(r) { if(r.station)return !MECHANISMS.stationFor(S,r.station);return r.width>3||r.height>3||r.slots.length>9||(needBench(r) && S.bench < 1); }
+function benchLocked(r) { if(r.station)return !MECHANISMS.stationFor(S,r.station);return r.width>3||r.height>3||r.slots.length>9||(needBench(r) && !craftBench()); }
 
 /** 一条配方每种料各要几个。同一种料可能在好几个格子里出现（镐子要 3 块木板），
  *  所以要按总量算，不能一格格看。料不齐返回 null。 */
@@ -561,10 +559,33 @@ function recipeNeed(r) {
 function craftedStack(k,n) { return {k,n}; }
 const CRAFTER=new CraftingProcessor(CONTENT,{isTool:isTool,toolType:toolType,createStack:craftedStack});
 function craftingStorages(){return [S.inv,MANUAL_WORKBENCH.ensure(S).slots];}
+function craftBench(){return S.bench>0||CRAFTING_AUTO_UI.active();}
+function craftStationChanged(){craftStockDirty=true;markDetail();markCatalog();}
+function fillCraftRecipe(r,preferMaterials=false){
+  if(CRAFTING_AUTO_UI.active()){
+    const result=CRAFTING_AUTO_UI.command(S,r,{operation:'fill',preferMaterials});
+    if(result.ok)CRAFTING_AUTO_UI.refresh(S,craftStationChanged,true);
+    return result;
+  }
+  return MANUAL_WORKBENCH.fill(S,r,undefined,preferMaterials?MANUAL_WORKBENCH.planPreferred:undefined,returnUnusedCraftTools);
+}
+function returnUnusedCraftTools(stacks, tools) {
+  return stacks.flatMap(stack => {
+    const slot = !stack.entityUid && WORLD_PANELS.equipmentSlot(stack.k);
+    if (!slot || tools[slot]) return [stack];
+    const count = ITEM_TRANSFER.count(stack);
+    tools[slot] = {...stack,n:1};
+    return count > 1 ? [{...stack,n:count-1}] : [];
+  });
+}
 function orderedCraftStock(stock=craftInventorySnapshot()){return stock.orderedTools??=CRAFT_TOOLS.ordered(stock.storages,stock.tools);}
 function craftHave(k){return CORE.count(S.inv,k)+Object.values(S.tools).reduce((n,s)=>n+(s&&CONTENT.canonicalKey(s.k)===CONTENT.canonicalKey(k)?s.n??1:0),0);}
 function craftPlan(r,requireOutputSpace){return CRAFTER.plan(r,craftingStorages(),S.tools,{state:S,bench:S.bench>0,toolOnlyBoxes:[1],outputBoxes:[0],returnBoxes:[0],requireOutputSpace,station:r.station?MECHANISMS.stationFor(S,r.station):null});}
-function canMake(r) { return CRAFTER.plan(r,craftingStorages(),S.tools,{state:S,bench:S.bench>0,checkOnly:true,orderedStock:orderedCraftStock(),toolOnlyBoxes:[1],station:r.station?MECHANISMS.stationFor(S,r.station):null}).ok; }
+function canMake(r) {
+  const stock=r.station?null:orderedCraftStock();
+  return CRAFTER.plan(r,craftingStorages(),S.tools,{state:S,bench:craftBench(),checkOnly:true,
+    orderedStock:stock,toolOnlyBoxes:[1],station:r.station?MECHANISMS.stationFor(S,r.station):null}).ok;
+}
 
 /** 一条配方的"原料满足程度"，0~1，1 就是现在就能做。
  *  一个有工具就算满足；一格候选一个都没有就算缺；同一种料占好几格按合计量算，
@@ -763,6 +784,15 @@ function renderMsgs() {
 const SHEET = GD.iconSheet || { size: 32, cols: 64, rows: 24 };
 function standaloneIconHtml(url,s){return '<img class="ic" src="'+esc(url)+'" alt="" style="width:'+s+'px;height:'+s+'px;object-fit:contain;background-image:none;image-rendering:pixelated">';}
 function atlasIconHtml(p,s,sheet,url){const padded=GD.paddedIconSheets&&GD.paddedIconSheets[url||'icons.png'],ratio=padded?(padded.size+2*padded.padding)/padded.size:1,inset=padded?padded.padding*s/padded.size:0;return '<i class="ic" style="width:'+s+'px;height:'+s+'px;background-image:url('+esc(padded?padded.url:url||'icons.png')+');background-size:'+(sheet.cols*s*ratio)+'px '+(sheet.rows*s*ratio)+'px;background-position:'+(-p[0]*s*ratio-inset)+'px '+(-p[1]*s*ratio-inset)+'px"></i>';}
+function cropSeedIcon(key,size) {
+  const seed=CROP_SEEDS.decode(key);
+  const sprite=seed&&CROP_GROWTH.crops[seed.species]?.images?.at(-1);
+  const label='modicons/cropsnh/seed-label.png';
+  if (!sprite) return standaloneIconHtml(label,size);
+  return `<span class="ic crop-seed-icon" style="display:inline-block;position:relative;overflow:hidden;width:${size}px;height:${size}px;image-rendering:pixelated">`+
+    `<img src="modicons/cropsnh/${esc(sprite)}" alt="" draggable="false" style="position:absolute;left:15.625%;top:0;width:68.75%;height:68.75%;pointer-events:none">`+
+    `<img src="${esc(label)}" alt="" draggable="false" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></span>`;
+}
 const WILDCARD_ICONS = new Map();
 let wildcardIconItemRevision = -1;
 let wildcardIconScopeVersion = -1;
@@ -798,6 +828,10 @@ function wildcardIcon(item, size) {
 function baseIconHtml(k, size) {
   k=CONTENT.canonicalKey(k);
   const item=CONTENT.item(k),s=size||16;
+  if (item?.base===window.CROP_SEEDS?.key) {
+    const seed=cropSeedIcon(k,s);
+    if(seed)return seed;
+  }
   const wildcard=item?.meta===32767?wildcardIcon(item,s):null;
   if(wildcard?.preferVariant)return baseIconHtml(wildcard.key,s);
   const base=item?item.base:CONTENT.baseKey(k),iso=window.FRONT_FACES?.isometric(k);
@@ -1677,7 +1711,7 @@ const CMDS = {
   state: () => {
     say('维度 ' + dimName(S.ui.dim) + '　调试 ' +
         (DEVELOPER_MODE.active(S) ? '开 / '+(GAME_TIME.oneTick(S)?'1tick':'正常') : '关'));
-    say('背包 ' + S.inv.filter(Boolean).length + ' / ' + INV_SLOTS +
+    say('背包 ' + S.inv.filter(Boolean).length + ' / ' + S.inv.length +
         '　箱子 ' + S.chests.length + ' 个（共 ' +
         S.chests.reduce((a, c) => a + c.slots.filter(Boolean).length, 0) +
         ' / ' + (S.chests.length * CHEST_SLOTS) + ' 格）　工具装备 ' +
@@ -1856,21 +1890,22 @@ function prepareCraftCatalog(){
 function selectCraftCell(){document.querySelectorAll('#itemlist .cell.sel').forEach(el=>el.classList.remove('sel'));document.querySelectorAll('#itemlist .cell').forEach(el=>{if(el.dataset.item===S.ui.sel)el.classList.add('sel');});}
 function craftInventorySnapshot(){
   if(craftSnapshot&&!craftStockDirty)return craftSnapshot;
-  const current=[craftingStorages(),S.tools],signature=JSON.stringify(current);
+  const current=[[...craftingStorages(),CRAFTING_AUTO_UI.linked()],S.tools],signature=JSON.stringify(current);
   craftStockDirty=false;
   if(craftSnapshot?.signature===signature)return craftSnapshot;
   const [storages,tools]=structuredClone(current),bag=new Map(),warehouse=new Map();
   storages.forEach((arr,b)=>arr.forEach(s=>{
-    if(!s||b&&!CRAFT_TOOLS.rule(s.k).containerTool)return;
+    if(!s||s.entityUid||b===1&&!CRAFT_TOOLS.rule(s.k).containerTool)return;
     const m=b?warehouse:bag;
-    m.set(s.k,(m.get(s.k)||0)+(s.n??1));
+    const key=CONTENT.canonicalKey(s.k);
+    m.set(key,(m.get(key)||0)+(s.n??1));
   }));
   return craftSnapshot={storages,tools,bag,warehouse,signature,epoch:++craftStockEpoch,picks:new WeakMap()};
 }
 let craftStockEpoch=0;
 function craftStockRevision(){return craftInventorySnapshot().epoch;}
 function craftAvailabilityContext(){
-  const bench=S.bench>0,stock=craftInventorySnapshot();
+  const bench=craftBench(),stock=craftInventorySnapshot();
   return {stock,bench,stamp:stock.epoch+':'+bench};
 }
 function canMakeAny(k){return craftAvailable(k,craftAvailabilityContext());}
@@ -2045,12 +2080,15 @@ function gotoCraft(k,mode,context){
   if(S.ui.page!=='craft'&&!(context&&context.keepPage)){S.ui.page='craft';applyView();}else{selectCraftCell();renderDetail();renderHistory();}
 }
 
-function gotoCraftRecipe(raw,{previewOnly=false}={}) {
+function gotoCraftRecipe(raw,{previewOnly=false,choices}={}) {
   if(!SPACEFLIGHT.canNavigate(S,'craft'))return;
   const recipe=raw&&CRAFT_BY_ID.get(raw.id);
   if(!MANUAL_WORKBENCH.acceptsRecipe(recipe))return;
   if(!previewOnly)closePopup();
-  const filled=previewOnly||canMake(recipe)?null:MANUAL_WORKBENCH.fill(S,recipe);
+  const selected=MANUAL_WORKBENCH.selectedIngredients(recipe,choices);
+  if(!selected)return;
+  const hasChoices=selected!==recipe;
+  const filled=previewOnly||!hasChoices&&canMake(recipe)?null:fillCraftRecipe(selected,true);
   gotoCraft(recipe.out,'recipes',{recipeId:recipe.id});
   if(filled?.ok){markInv();save();renderDyn();}
   else if(filled)toastAt(null,({INPUT:'原料不足，已转到对应配方',OUTPUT:'背包放不下格内材料，工作台保持原状',WORKBENCH:'需要先放置工作台，已转到对应配方'})[filled.code]||'已转到对应配方');
@@ -2176,7 +2214,10 @@ function renderDetail() {
            '<button class="btn big' + (n === 1 ? ' main' : '') +
            '" data-make="' + esc(k) + '" data-ri="' + it.i + '" data-mk="' + n + '"' +
            (allok && !lock ? '' : ' disabled') + '>' +
-           (n === 1 ? '合成一次' : '×' + n) + '</button>').join('') + '<button class="btn" data-manual-fill="'+esc(r.id)+'">摆放</button></span>';
+           (n === 1 ? '合成一次' : '×' + n) + '</button>').join('') +
+           (MANUAL_WORKBENCH.acceptsRecipe(r)?'<button type="button" class="btn" data-auto-craft="'+esc(r.id)+'"'+(lock?' disabled':'')+'>自动合成</button>'+
+             '<button type="button" class="btn" data-craft-count="'+esc(r.id)+'"'+(lock?' disabled':'')+'>数量</button>':'')+
+           '<button class="btn" data-manual-fill="'+esc(r.id)+'">摆放</button></span>';
     h += '</div>';
   }
   if(shownRecipes.length<list.length)h+='<button data-ui-key="more" class="btn" data-craft-more="1">继续显示配方（'+shownRecipes.length+' / '+list.length+'）</button>';
@@ -2267,13 +2308,27 @@ function deployWarehouseDrawer() {
   ITEM_DRAG.refresh();
 }
 
-function removeWarehouseDrawer(uid) {
-  const result = WAREHOUSE_DRAWERS.remove(S, uid);
-  if (!result.ok) return;
+function factoryStorageAction(uid, action) {
+  const result = LINE_STORAGE_ACTIONS.run(S,uid,action);
+  if (!result.ok) {
+    const text = {WAREHOUSE_FULL:action==='empty'?'仓库没有足够的空格':'仓库放不下箱内物品',
+      SLOTS:action==='remove'?'物品栏和仓库都已满':'箱子放不下',DRAWER_FULL:'抽屉已满',
+      NO_MATCH:action==='restock'?'物品栏没有同类物品':'没有可收纳的同类物品',EMPTY:'没有可转移的物品'};
+    return toastAt(null,text[result.code] || '无法操作这个容器');
+  }
+  const inFactory = S.ui.page === 'line';
+  if (action==='remove' && inFactory) closePopup();
   markInv();
+  markDynamic();
   save();
-  renderChest();
   renderDyn();
+  if (inFactory) FACTORY.refreshInventory(S,save);
+  if (S.ui.page==='chest') renderChest();
+  ITEM_DRAG.refresh();
+  const message = {restock:'已放入箱子 '+result.moved+' 件',stow:'已存入仓库 '+result.moved+' 件',
+    empty:'已把抽屉里的物品存入仓库',sort:'已整理箱子',collect:result.key?'已收纳 '+nameOf(result.key):null,
+    remove:result.toBag?'抽屉已放入物品栏':'抽屉已放入仓库'};
+  toastAt(null,message[action]);
 }
 
 function organizeWarehouseDrawers() {
@@ -2289,6 +2344,7 @@ function organizeWarehouseDrawers() {
 function chestSort(ci) {
   const c = S.chests[ci];
   if (!c) return;
+  ENTITIES.normalizePortableTanks(S,c.slots);
   CORE.organize(c.slots,byName);
   chestSay('整理完了：' + c.name);
 }
@@ -2495,11 +2551,17 @@ function pickItem(title, filter, cb) {
     '<div class="foot"><button class="btn" data-popclose="1">关闭</button></div></div>';
   popupCb = cb;
 }
-function closePopup() {
+function machinePopupOpen() {
+  return S.ui.page==='line'&&!!$('#popup:not([hidden]) > [data-factory-machine-window]');
+}
+function dismissPopup() {
+  closePopup(machinePopupOpen());
+}
+function closePopup(keepHeld = false) {
   if(window.FLUID_PICKER)FLUID_PICKER.close();
   MULTIBLOCK_UI.dismissCircuit();
   MULTIBLOCK_UI.closeMaterialChoices();
-  ITEM_DRAG.returnHeld();
+  if(keepHeld===true)ITEM_DRAG.end();else ITEM_DRAG.returnHeld();
   if(window.SPACE_UI)SPACE_UI.closeSupplies();
   if(window.TINKERS_WORKSHOP_UI)TINKERS_WORKSHOP_UI.close();
   if(window.WORLD_PANELS)WORLD_PANELS.close();
@@ -2695,9 +2757,9 @@ function outsidePanelClosers(e, reference) {
   const stockCell=t.closest(ITEM_DRAG.selector);
   const usingStock=(window.FACTORY&&FACTORY.isOpen&&FACTORY.isOpen())||
     !!popup.querySelector('[data-uses-inventory="true"]')||!!popup.querySelector(ITEM_DRAG.selector)||(window.WORLD_PANELS&&WORLD_PANELS.usesInventory());
-  const switchTo=(!stockCell&&window.FACTORY&&FACTORY.windowTargetAt)?FACTORY.windowTargetAt(e,S):null;
+  const switchTo=stockCell?null:ITEM_DRAG.held()?ITEM_DRAG.heldMachineTarget(e):window.FACTORY?.windowTargetAt(e,S);
   if(switchTo)return close;   // 交给画布自己打开目标窗口，避免关掉又打不开
-  if(!stockCell||!usingStock)close.push(closePopup);
+  if(!stockCell||!usingStock)close.push(dismissPopup);
   return close;
 }
 
@@ -2733,7 +2795,7 @@ UI_OVERLAYS.onEscape([
   }},
   {active:()=>!!questMarkerSide,scope:scope('#questmarkers'),close:closeQuestMarkers,opener:()=>$('#questmarkers [data-quest-edge="'+questMarkerSide+'"]')},
   {active:()=>!!lastWorkspaceWindow(),scope:scope('.ws-modal'),close:()=>lastWorkspaceWindow().dismissPanel()},
-  {active:visibleLayer('#popup'),scope:scope('#popup'),close:closePopup,opener:popupOpener},
+  {active:visibleLayer('#popup'),scope:scope('#popup'),close:dismissPopup,opener:popupOpener},
   {active:()=>!!qtipFor,scope:scope('#qtip'),close:hideQtip},
 ]);
 window.addEventListener('keydown',e=>{
@@ -2757,9 +2819,13 @@ window.addEventListener('pointerdown',e=>{
    if(typeof toast==='function')toast('请先关闭浮窗再拆除');
    consumePanelGesture(e);return;
   }
-  if(ITEM_DRAG.beforeOutside(e))return;
+  const keepHeld=e.button===0&&ITEM_DRAG.held()&&machinePopupOpen();
+  if(!keepHeld&&ITEM_DRAG.beforeOutside(e))return;
   const close=outsidePanelClosers(e,referencePanelPointer);
-  if(!close.length)return;
+  if(!close.length){
+    if(keepHeld)ITEM_DRAG.beforeOutside(e);
+    return;
+  }
   close.forEach(fn=>fn());
   swallowPanelClick=true;
   consumePanelGesture(e);
@@ -2778,14 +2844,14 @@ window.addEventListener('click',e=>{
 
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-worldscene],[data-repeatgo],[data-psrc],[data-pexp],[data-gostart],[data-pkcancel],' +
-    '[data-mkfur],[data-item],[data-tab],[data-make],[data-manual-fill],' +
+    '[data-mkfur],[data-item],[data-tab],[data-make],[data-manual-fill],[data-auto-craft],[data-craft-count],[data-craft-station-exit],' +
     '[data-mk],[data-cell],[data-fur],[data-pick],[data-popclose],[data-quest],' +
     '[data-qclaim],[data-q-reward],[data-q-dev-complete],[data-qback],[data-quest-item],[data-quest-jump],[data-qcheck],[data-msgx],' +
-    '[data-qx],[data-qchap],[data-cdeploy],[data-drawer-deploy],[data-drawer-remove],[data-warehouse-organize],[data-cdel],[data-dep],' +
+    '[data-qx],[data-qchap],[data-cdeploy],[data-drawer-deploy],[data-storage-action],[data-warehouse-organize],[data-cdel],[data-dep],' +
     '[data-furopen],' +
     '[data-cslot],[data-csort],[data-ctop],' +
     '[data-r],[data-dimtab],[data-dbg],[data-spd],[data-test-weather],[data-cmdrun],[data-pg],[data-zoom],' +
-    '[data-ms],[data-ch],[data-cir],[data-cirset],' +
+    '[data-ms],[data-ch],[data-cir],[data-cirset],[data-tool-picker],[data-tool-choose],' +
     '[data-coil],[data-coilset],[data-clean],[data-faceuid]');
   if (!t) {
     const lookup=e.target.closest('[data-lookup-key]');if(lookup&&!lookup.closest('button,a,.fx-viewport')&&CONTENT.item(lookup.dataset.lookupKey)){RECIPE_QUERY.openFromElement(lookup,lookup.dataset.lookupKey,'recipes');return;}
@@ -2794,7 +2860,11 @@ document.addEventListener('click', e => {
     return;
   }
   const D = t.dataset;
-  if(D.manualFill){const r=GD.craft.find(r=>r.id===D.manualFill),result=MANUAL_WORKBENCH.fill(S,r);if(result.ok){markInv();save();renderDyn();MANUAL_WORKBENCH_UI.refresh();}else toastAt(null,({INPUT:'原料不足',OUTPUT:'背包放不下格内材料',WORKBENCH:'需要先放置工作台'})[result.code]||'无法摆入此配方');return;}
+  if(D.craftStationExit!=null){
+    CRAFTING_AUTO_UI.leave();craftStationChanged();applyView();return;
+  }
+  if(D.autoCraft||D.craftCount){runCrafting(CRAFT_BY_ID.get(D.autoCraft||D.craftCount),D.autoCraft?'auto':'count');return;}
+  if(D.manualFill){const r=CRAFT_BY_ID.get(D.manualFill),result=fillCraftRecipe(r);if(result.ok){markInv();save();renderDyn();MANUAL_WORKBENCH_UI.refresh();}else toastAt(null,({INPUT:'原料不足',OUTPUT:'背包放不下格内材料',WORKBENCH:'需要先放置工作台'})[result.code]||'无法摆入此配方');return;}
   if(t.matches('[data-cell],[data-ms],[data-fur],[data-cslot],[data-ch]'))return;
 
   if (D.cmdrun) { const i = $('#cmd'); if (i) { runCmd(i.value); i.value = ''; } return; }
@@ -2830,6 +2900,10 @@ document.addEventListener('click', e => {
     }
     closePopup();S.ui.dim=dim;S.ui.pick=null;applyTheme();markDynamic();return;
   }
+  if (D.toolPicker != null || D.toolChoose != null) {
+    FACTORY.operateToolPicker(D.toolPicker,D.toolChoose==null?null:Number(D.toolChoose),D.toolKey,S,save);
+    return;
+  }
   if (D.cirset != null) {
     if (window.FACTORY) FACTORY.setCircuit(D.ciruid, +D.cirset, S, save);
     return;
@@ -2854,7 +2928,7 @@ document.addEventListener('click', e => {
     if (window.FACTORY) FACTORY.setFace(D.faceuid, +D.faceto, S, save);
     return;
   }
-  if (D.popclose) return closePopup();
+  if (D.popclose) return dismissPopup();
   if (D.pick) {
     const k = D.pick, src = D.picksrc;
     const cb = popupCb;
@@ -2865,7 +2939,7 @@ document.addEventListener('click', e => {
   // 仓库页
   if (D.cdeploy) return deployChest();
   if (D.drawerDeploy) return deployWarehouseDrawer();
-  if (D.drawerRemove) return removeWarehouseDrawer(D.drawerRemove);
+  if (D.storageAction) return factoryStorageAction(D.storageUid,D.storageAction);
   if (D.warehouseOrganize) return organizeWarehouseDrawers();
   if (D.cdel) return askDeleteChest(+D.cdel);
   // 世界页右边的部署区：表里查得到才认，免得有人手改 data-dep
@@ -3099,7 +3173,7 @@ document.addEventListener('input', e => {
 
 RECIPE_KEYS.init(()=>S);
   if (window.JEI_FAVORITES) JEI_FAVORITES.init(()=>S, ()=>save());
-ITEM_DRAG.init({state:()=>S,save:save,icon:iconHtml,name:nameOf,swallow:()=>swallowPanelClick,toast:message=>toastAt(null,message),place:(ref,item)=>{
+ITEM_DRAG.init({state:()=>S,save:save,icon:iconHtml,name:nameOf,swallow:()=>swallowPanelClick,keepHeldOnDismiss:machinePopupOpen,toast:message=>toastAt(null,message),place:(ref,item)=>{
   if(S.ui.page!=='line'||!$('#popup').hidden||TRASH.active(S))return false;
   const d=DEFS.of(item.k);if(!GRID_TRANSPORTS.definition(item.k)&&(!d||d.worldOnly||d.attachmentOnly)&&!MULTIBLOCKS.feedKey(item.k)&&!MULTIBLOCKS.casingItem(S,item.k))return false;
   return FACTORY.startPlace(item.k,S,save,ref.index);
@@ -3178,11 +3252,19 @@ function renderFactory() {
   FACTORY.render(S, save);
 }
 
+window.openCraftTab=function(machine){
+  if(!SPACEFLIGHT.canNavigate(S,'craft')||!CRAFTING_AUTO_UI.enter(S,machine))return;
+  closePopup();S.ui.page='craft';craftStationChanged();applyView();save();
+};
+
 function applyView() {
   if(!SPACEFLIGHT.canNavigate(S,S.ui.page))S.ui.page='space';
   if(S.ui.page==='space'&&!SPACEFLIGHT.unlocked(S))S.ui.page='world';
   if(S.ui.page!=='space')SPACE_UI.dismiss();
-  if(S.ui.page!=='craft')craftRenderRequest++;
+  if(S.ui.page!=='craft'){
+    craftRenderRequest++;
+    if(CRAFTING_AUTO_UI.active()){CRAFTING_AUTO_UI.leave();craftStationChanged();}
+  }
   ITEM_DRAG.returnHeld();
   if(S.ui.page==='machine')S.ui.page='line';
   if (S.ui.page!=='shop' && !PAGES.some(([k]) => k === S.ui.page)) S.ui.page = 'world';
@@ -3201,6 +3283,7 @@ function applyView() {
   switch (S.ui.page) {
     case 'agri':FARM_UI.render(S,save);break;
     case 'craft':
+      CRAFTING_AUTO_UI.refresh(S,craftStationChanged,true);
       $('#detail')._craftOrder=null;
       renderTabs(); renderList(true); renderDetail(); renderHistory(); renderCraftBookmarks(); MANUAL_WORKBENCH_UI.refresh();
       break;
@@ -3234,10 +3317,44 @@ function applyView() {
   }
 }
 
+function runCrafting(recipe,operation,batches=1) {
+  if(S.ui.page!=='craft'||!recipe)return;
+  if(operation!=='count') QUESTS.observe(S);
+  const result=CRAFTING_AUTO_UI.command(S,recipe,{processor:CRAFTER,byId:CRAFT_BY_ID,operation,batches});
+  if(!result.ok){
+    if(result.shortages?.length){
+      const {materials,bookmarks}=CRAFTING_AUTO_UI.shortageGroups(result.shortages,CRAFT_BY_OUT);
+      const list=rows=>rows.map(({key,n,label})=>esc(label||nameOf(key))+' ×'+n).join('、');
+      const lines=[];
+      if(bookmarks.length)lines.push('缺少收藏 '+list(bookmarks));
+      if(materials.length)lines.push('缺少材料 '+list(materials));
+      UI_NOTICES.show(lines.join('<br>'),{key:'craft-shortages'});
+      return;
+    }
+    const shortages=result.missing?.map(alts=>CRAFT_TOOLS.spec(alts)?.name||nameOf(alts[0]))||[];
+    const counts=new Map();
+    for(const name of shortages)counts.set(name,(counts.get(name)||0)+1);
+    const messages={OUTPUT:'物品栏空间不足',WORKBENCH:'需要先放置工作台',RESEARCH:'配方尚未解锁',
+      SOURCE_CHANGED:'合成站位置已变动',CHAIN_BLOCKED:'收藏配方无法组成合成链',LIMIT:'合成链过长，请先制作部分中间材料'};
+    toastAt(null,messages[result.code]||(counts.size?'缺少 '+[...counts].map(([name,n])=>name+' ×'+n).join('、'):'材料不足'));
+    return;
+  }
+  if(operation==='count'){
+    const show=n=>n===CRAFTING_CHAIN.MAX_BATCHES?n+'+':String(n);
+    toastAt(null,'可直接合成 '+show(result.current)+' 次，连锁合成 '+show(result.automatic)+' 次'+(result.limited?'（估算已达上限）':''));
+    return;
+  }
+  QUESTS.observe(S);markInv();markDynamic();markQuests();save();
+  CRAFTING_AUTO_UI.refresh(S,craftStationChanged,true);
+  renderDyn();renderList(true);
+  gainTip(recipe.out,result.made*(recipe.n||1),0,0);
+}
+
 function doMake(k, times, ri) {
   const r = (CRAFT_BY_OUT.get(k) || [])[ri || 0];
   if (!r) return;
   if (benchLocked(r)) { say(r.station==='nasa'?'先去航天页部署NASA工作台。':'这条配方要用工作台，先去世界页摆一个。', 'bad'); return; }
+  if(!r.station&&CRAFTING_AUTO_UI.active()){runCrafting(r,'make',times);return;}
   let n = 0;
   for (let i = 0; i < times; i++) { if (!make(r, 1)) break; n++; }
   if (n) {
@@ -3405,6 +3522,7 @@ function checkQuests(now) {
 
 /* 只负责"状态变了要重画哪一块"。进度条的宽度交给 rAF 平滑更新。 */
 function renderDyn() {
+  if(S.ui.page==='craft'&&CRAFTING_AUTO_UI.active())CRAFTING_AUTO_UI.refresh(S,craftStationChanged);
   VEIN_SURVEY_UI.refresh(S);
   if(window.WORLD_SITES_UI)WORLD_SITES_UI.refresh();
   if(window.GRID_FURNACE)GRID_FURNACE.refresh();
@@ -3509,6 +3627,8 @@ async function boot0() {
   if (!had && !loadFailure) {
     POOR_ORE_SEARCHES.prepareNewSave(S);
     QUEST_BOOK_SAVE.prepare(S);
+    // A new factory has no retired surface-oil equipment to recover.
+    (S.saveFormats || (S.saveFormats = {}))['surface-oil'] = SAVE_MIGRATIONS.versions()['surface-oil'];
   }
   if (window.UI_STATE) { UI_STATE.register(); UI_STATE.restore(S); }
   if(loadFailure)throw Error('原存档加载失败，已保留且停止自动覆盖：'+loadFailure.message);

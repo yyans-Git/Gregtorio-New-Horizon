@@ -57,9 +57,23 @@
         };
         return button;
       });
+      const remove=document.createElement('button');
+      remove.type='button';
+      remove.className='fx-tool';
+      remove.textContent='删除';
+      remove.setAttribute('aria-label','删除当前田地');
+      remove.disabled=buttons.length===1;
+      remove.onclick=()=>confirmBox('删除「'+active.name+'」',
+        '<p>删除此田地，会导致所有作物都被清，是否继续？</p>','删除',()=>{
+          if(!ITEM_DRAG.returnHeld())return;
+          const result=FARM_FIELDS.remove(S,active.id);
+          if(result.ok){onSelect(FARM_FIELDS.active(S));save?.();render();}
+          toastAt(null,result.text);
+        },'取消');
+      buttons.splice(buttons.findIndex(button=>button.dataset.farmField===active.id),0,remove);
       strip.replaceChildren(...buttons);
       strip.scrollLeft=offset;
-      reveal(buttons.find(b=>b.dataset.farmField===active.id));
+      reveal(remove);
     }
     strip.addEventListener('wheel',e=>{
       const delta=e.deltaX||e.deltaY;
